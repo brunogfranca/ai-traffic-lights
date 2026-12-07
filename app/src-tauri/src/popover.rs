@@ -117,23 +117,28 @@ fn apply_material(w: &WebviewWindow) {
     }
 }
 
+/// The panel class lives in its own module: the macro imports names (such as
+/// `Message`) that would clash with ours.
 #[cfg(target_os = "macos")]
-tauri_nspanel::tauri_panel! {
-    panel!(PopoverPanel {
-        config: {
-            can_become_key_window: true,
-            is_floating_panel: true
-        }
-    })
+mod mac_panel {
+    tauri_nspanel::tauri_panel! {
+        panel!(PopoverPanel {
+            config: {
+                can_become_key_window: true,
+                is_floating_panel: true
+            }
+        })
 
-    panel_event!(PopoverEvents {
-        window_did_resign_key(notification: &NSNotification) -> ()
-    })
+        panel_event!(PopoverEvents {
+            window_did_resign_key(notification: &NSNotification) -> ()
+        })
+    }
 }
 
 /// macOS: a non-activating NSPanel is the only way to show over full-screen apps.
 #[cfg(target_os = "macos")]
 fn make_panel(w: &WebviewWindow) {
+    use mac_panel::{PopoverEvents, PopoverPanel};
     use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt};
     let Ok(panel) = w.to_panel::<PopoverPanel>() else { return };
     panel.set_level(PanelLevel::Status.value());
