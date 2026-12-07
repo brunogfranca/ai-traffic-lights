@@ -1,0 +1,154 @@
+use aitl_sources::installer::locations::{wsl, Location};
+use aitl_sources::installer::merge::{desired_hooks, install, remove, status, HookStatus};
+use aitl_sources::installer::{apply, Action, InstallError};
+use aitl_sources::wire::HookState;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+
+fn cmd(s: HookState) -> String {
+    format!("/opt/aitl/aitl-hook {} --aitl-v1", serde_json::to_value(s).unwrap().as_str().unwrap())
+}
+
+fn desired() -> Value {
+    desired_hooks(cmd)
+}
+
+fn dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("aitl-installer-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn herdr_settings() -> Value {
+    json!({
+        "hooks": { "SessionStart": [{ "matcher": "startup", "hooks": [{ "type": "command", "command": "bash herdr.sh session" }] }] },
+        "statusLine": { "type": "command", "command": "python3 x.py" },
+        "enabledPlugins": { "a@b": true }
+    })
+}
+
+#[test]
+fn desired_hooks_cover_the_spec_table() {
+    let d = desired();
+    for (event, matcher, state) in [("UserPromptSubmit", None, "working"), ("PostToolUse", Some("*"), "working"),
+        ("Notification", Some("permission_prompt"), "blocked"), ("Stop", None, "done"), ("StopFailure", None, "done"), ("SessionEnd", None, "end")] {
+        let g = &d[event][0];
+        assert_eq!(g.get("matcher").and_then(Value::as_str), matcher, "{event}");
+        assert!(g["hooks"][0]["command"].as_str().unwrap().contains(&format!(" {state} --aitl-v1")), "{event}");
+        assert_eq!(g["hooks"][0]["timeout"], 10);
+    }
+    assert!(d.get("Notification").unwrap().as_array().unwrap().len() == 1);
+}
+
+#[test]
+fn install_keeps_other_hooks_and_keys() {
+    let s = install(herdr_settings(), &desired());
+    assert_eq!(s["hooks"]["SessionStart"], herdr_settings()["hooks"]["SessionStart"]);
+    assert_eq!(s["statusLine"], herdr_settings()["statusLine"]);
+    assert_eq!(s["enabledPlugins"], herdr_settings()["enabledPlugins"]);
+    assert_eq!(status(&s, &desired()), HookStatus::Installed);
+}
+
+#[test]
+fn install_twice_is_idempotent() {
+    let once = install(herdr_settings(), &desired());
+    assert_eq!(install(once.clone(), &desired()), once);
+}
+
+#[test]
+fn remove_drops_only_marked_hooks_and_empty_groups() {
+    let mut s = install(herdr_settings(), &desired());
+    // A user's own Stop hook in the same group as ours must survive.
+    s["hooks"]["Stop"][0]["hooks"].as_array_mut().unwrap().push(json!({ "type": "command", "command": "say done" }));
+    let r = remove(s);
+    assert_eq!(r["hooks"]["Stop"][0]["hooks"], json!([{ "type": "command", "command": "say done" }]));
+    assert!(r["hooks"].get("PostToolUse").is_none());
+    assert_eq!(r["hooks"]["SessionStart"], herdr_settings()["hooks"]["SessionStart"]);
+    assert_eq!(remove(install(json!({}), &desired())), json!({}));
+}
+
+#[test]
+fn status_detects_partial_install_as_needs_repair() {
+    let mut s = install(json!({}), &desired());
+    assert_eq!(status(&json!({}), &desired()), HookStatus::NotInstalled);
+    s["hooks"].as_object_mut().unwrap().remove("Stop");
+    assert_eq!(status(&s, &desired()), HookStatus::NeedsRepair);
+    let stale = install(json!({}), &desired_hooks(|st| cmd(st).replace("/opt/aitl", "/old/aitl")));
+    assert_eq!(status(&stale, &desired()), HookStatus::NeedsRepair);
+}
+
+#[test]
+fn install_into_missing_file_creates_it() {
+    let d = dir("missing");
+    let loc = Location::Native(d.join(".claude/settings.json"));
+    assert_eq!(apply(&loc, Action::Install, &desired()).unwrap(), HookStatus::Installed);
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(d.join(".claude/settings.json")).unwrap()).unwrap();
+    assert_eq!(status(&written, &desired()), HookStatus::Installed);
+}
+
+#[test]
+fn unparsable_file_is_refused_and_untouched() {
+    let d = dir("bad");
+    let p = d.join("settings.json");
+    std::fs::write(&p, "{ // comment\n}").unwrap();
+    let before = std::fs::read(&p).unwrap();
+    assert!(matches!(apply(&Location::Native(p.clone()), Action::Install, &desired()), Err(InstallError::Unparsable(_))));
+    assert_eq!(std::fs::read(&p).unwrap(), before);
+}
+
+#[test]
+fn backup_written_once_before_first_change() {
+    let d = dir("backup");
+    let p = d.join("settings.json");
+    std::fs::write(&p, herdr_settings().to_string()).unwrap();
+    apply(&Location::Native(p.clone()), Action::Install, &desired()).unwrap();
+    let bak = d.join("settings.json.bak-aitl");
+    assert_eq!(std::fs::read_to_string(&bak).unwrap(), herdr_settings().to_string());
+    apply(&Location::Native(p.clone()), Action::Remove, &desired()).unwrap();
+    assert_eq!(std::fs::read_to_string(&bak).unwrap(), herdr_settings().to_string(), "backup not overwritten");
+    let restored: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+    assert_eq!(restored, herdr_settings());
+}
+
+#[test]
+fn check_never_writes() {
+    let d = dir("check");
+    let p = d.join("settings.json");
+    assert_eq!(apply(&Location::Native(p.clone()), Action::Check, &desired()).unwrap(), HookStatus::NotInstalled);
+    assert!(!p.exists());
+}
+
+#[test]
+fn wsl_location_refuses_stopped_distro() {
+    assert!(wsl("Ubuntu", &[]).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn wsl_hook_script_sends_a_hook_line_and_exits_zero() {
+    use std::io::{BufRead, Write};
+    use std::process::{Command, Stdio};
+    let home = dir("script");
+    let script = home.join("hook");
+    std::fs::write(&script, aitl_sources::installer::WSL_HOOK_SH).unwrap();
+    let run = |home: &PathBuf| {
+        let mut c = Command::new("sh").arg(&script).arg("blocked").env("HOME", home).env("HERDR_PANE_ID", "w5:p1")
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        c.stdin.take().unwrap().write_all(br#"{"session_id":"s9","cwd":"/home/u/dev/proj"}"#).unwrap();
+        c.wait_with_output().unwrap()
+    };
+    // No app: exits 0 silently.
+    let out = run(&home);
+    assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty());
+    // With the relay socket: one valid hook line.
+    std::fs::create_dir_all(home.join(".cache/aitl")).unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(home.join(".cache/aitl/hook.sock")).unwrap();
+    let out = run(&home);
+    assert!(out.status.success());
+    let (conn, _) = listener.accept().unwrap();
+    let mut line = String::new();
+    std::io::BufReader::new(conn).read_line(&mut line).unwrap();
+    let l = aitl_sources::wire::decode(&line).expect("valid hook line");
+    assert_eq!((l.state, l.session_id.as_str(), l.cwd.as_str(), l.herdr_pane.as_deref()), (HookState::Blocked, "s9", "/home/u/dev/proj", Some("w5:p1")));
+}
