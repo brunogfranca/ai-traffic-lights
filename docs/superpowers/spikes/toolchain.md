@@ -8,7 +8,7 @@
 | Windows 11 | OS | Microsoft Windows NT 10.0.26300.0 |
 | WSL Ubuntu | rustc | rustc 1.100.1 (20ddd0171 2026-11-25) |
 | WSL Ubuntu | C toolchain | build-essential (gcc 13) |
-| macOS 26 | rustc / Xcode CLT | pending: owner runs Task 1 Step 3 on the Mac |
+| macOS 26 | rustc / Xcode CLT | installed by owner via rustup + xcode-select (exact versions not recorded); built luxafor and tray spikes |
 
 Tauri crates resolved for the tray spike: tauri 2.13.0, tauri-plugin-positioner 2.4.0, window-vibrancy 0.7.1.
 
