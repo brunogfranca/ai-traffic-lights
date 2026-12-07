@@ -12,7 +12,7 @@ fn hub_forwards_listener_messages_to_core_channel() {
     let ep = Endpoint::UnixPath(dir.join("hook.sock"));
     let (tx, rx) = mpsc::channel();
     let hub = start(SourcesConfig { herdr_enabled: false, wsl_distros: vec![], endpoint: Some(ep.clone()) }, tx).unwrap();
-    let line = encode(&HookLine { v: 1, state: HookState::Done, session_id: "h1".into(), cwd: "/x/proj".into(), herdr_pane: None });
+    let line = encode(&HookLine { v: 1, state: HookState::Done, session_id: "h1".into(), cwd: "/x/proj".into(), herdr_pane: None, hc_terminal: None });
     assert!(send(&ep, &line, Duration::from_millis(500)));
     let Message::Hook(ev) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else { panic!() };
     assert_eq!((ev.session_id.as_str(), ev.project.as_str()), ("h1", "proj"));

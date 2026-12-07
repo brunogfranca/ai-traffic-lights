@@ -17,7 +17,8 @@ except ValueError:
 if not isinstance(body, dict):
     body = {}
 line = json.dumps({"v": 1, "state": sys.argv[2], "session_id": body.get("session_id") or "",
-                   "cwd": body.get("cwd") or "", "herdr_pane": os.environ.get("HERDR_PANE_ID") or None})
+                   "cwd": body.get("cwd") or "", "herdr_pane": os.environ.get("HERDR_PANE_ID") or None,
+                   "hc_terminal": os.environ.get("HC_TERMINAL_ID") or None})
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.settimeout(0.3)
 s.connect(sys.argv[1])

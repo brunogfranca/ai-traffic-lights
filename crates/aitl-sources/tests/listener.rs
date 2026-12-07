@@ -16,7 +16,7 @@ fn sock(name: &str) -> PathBuf {
 }
 
 fn line(id: &str) -> String {
-    encode(&HookLine { v: 1, state: HookState::Working, session_id: id.into(), cwd: "/x/p".into(), herdr_pane: None })
+    encode(&HookLine { v: 1, state: HookState::Working, session_id: id.into(), cwd: "/x/p".into(), herdr_pane: None, hc_terminal: None })
 }
 
 #[test]

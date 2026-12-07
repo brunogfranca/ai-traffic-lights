@@ -30,10 +30,10 @@ pub fn default_endpoint() -> Endpoint {
 }
 
 /// Builds the line from Claude's hook stdin JSON (`session_id`, `cwd`); garbage gives empty fields.
-pub fn build_line(state: HookState, stdin_json: &str, herdr_pane: Option<String>) -> HookLine {
+pub fn build_line(state: HookState, stdin_json: &str, herdr_pane: Option<String>, hc_terminal: Option<String>) -> HookLine {
     let v: serde_json::Value = serde_json::from_str(stdin_json).unwrap_or_default();
     let field = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    HookLine { v: VERSION, state, session_id: field("session_id"), cwd: field("cwd"), herdr_pane }
+    HookLine { v: VERSION, state, session_id: field("session_id"), cwd: field("cwd"), herdr_pane, hc_terminal }
 }
 
 /// Sends `line` plus a newline. Gives up after `timeout`; false on any failure.
@@ -67,14 +67,14 @@ mod tests {
 
     #[test]
     fn build_line_reads_session_and_cwd() {
-        let l = build_line(HookState::Done, r#"{"session_id":"s1","cwd":"/x/proj","hook_event_name":"Stop"}"#, Some("w5:p1".into()));
+        let l = build_line(HookState::Done, r#"{"session_id":"s1","cwd":"/x/proj","hook_event_name":"Stop"}"#, Some("w5:p1".into()), None);
         assert_eq!((l.session_id.as_str(), l.cwd.as_str(), l.herdr_pane.as_deref()), ("s1", "/x/proj", Some("w5:p1")));
         assert_eq!(l.state, HookState::Done);
     }
 
     #[test]
     fn build_line_tolerates_garbage_stdin() {
-        let l = build_line(HookState::Working, "not json", None);
+        let l = build_line(HookState::Working, "not json", None, None);
         assert_eq!((l.session_id.as_str(), l.cwd.as_str()), ("", ""));
     }
 

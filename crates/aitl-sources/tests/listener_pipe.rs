@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 fn line(id: &str) -> String {
-    encode(&HookLine { v: 1, state: HookState::Done, session_id: id.into(), cwd: "C:\\x\\p".into(), herdr_pane: None })
+    encode(&HookLine { v: 1, state: HookState::Done, session_id: id.into(), cwd: "C:\\x\\p".into(), herdr_pane: None, hc_terminal: None })
 }
 
 #[test]

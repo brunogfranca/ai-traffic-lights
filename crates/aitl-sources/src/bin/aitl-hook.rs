@@ -24,6 +24,7 @@ fn run() {
     let mut stdin = String::new();
     let _ = std::io::stdin().read_to_string(&mut stdin);
     let pane = std::env::var("HERDR_PANE_ID").ok().filter(|p| !p.is_empty());
-    let line = build_line(state, &stdin, pane);
+    let hc = std::env::var("HC_TERMINAL_ID").ok().filter(|t| !t.is_empty());
+    let line = build_line(state, &stdin, pane, hc);
     send(&endpoint, &encode(&line), Duration::from_millis(300));
 }

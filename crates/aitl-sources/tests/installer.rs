@@ -133,7 +133,7 @@ fn wsl_hook_script_sends_a_hook_line_and_exits_zero() {
     let script = home.join("hook");
     std::fs::write(&script, aitl_sources::installer::WSL_HOOK_SH).unwrap();
     let run = |home: &PathBuf| {
-        let mut c = Command::new("sh").arg(&script).arg("blocked").env("HOME", home).env("HERDR_PANE_ID", "w5:p1")
+        let mut c = Command::new("sh").arg(&script).arg("blocked").env("HOME", home).env("HERDR_PANE_ID", "w5:p1").env("HC_TERMINAL_ID", "t5")
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         c.stdin.take().unwrap().write_all(br#"{"session_id":"s9","cwd":"/home/u/dev/proj"}"#).unwrap();
         c.wait_with_output().unwrap()
@@ -151,6 +151,7 @@ fn wsl_hook_script_sends_a_hook_line_and_exits_zero() {
     std::io::BufReader::new(conn).read_line(&mut line).unwrap();
     let l = aitl_sources::wire::decode(&line).expect("valid hook line");
     assert_eq!((l.state, l.session_id.as_str(), l.cwd.as_str(), l.herdr_pane.as_deref()), (HookState::Blocked, "s9", "/home/u/dev/proj", Some("w5:p1")));
+    assert_eq!(l.hc_terminal.as_deref(), Some("t5"), "HC_TERMINAL_ID forwarded");
 }
 
 #[test]

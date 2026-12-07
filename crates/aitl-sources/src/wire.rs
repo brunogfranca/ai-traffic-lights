@@ -39,6 +39,9 @@ pub struct HookLine {
     pub session_id: String,
     pub cwd: String,
     pub herdr_pane: Option<String>,
+    /// `HC_TERMINAL_ID`: the Herdr app terminal this hook ran in (local to its machine's core).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hc_terminal: Option<String>,
 }
 
 /// One line of JSON, no trailing newline.
@@ -58,6 +61,18 @@ pub fn decode(s: &str) -> Option<HookLine> {
 /// Last non-empty path component, for `/` and `\` separators.
 fn basename(path: &str) -> &str {
     path.rsplit(['/', '\\']).find(|p| !p.is_empty()).unwrap_or("")
+}
+
+/// Like `From<HookLine>`, plus the Herdr app workspace: `qualify_hc` turns the
+/// local terminal id (`t5`) into the id the app's Herdr core uses (`t5` or
+/// `wsl-ubuntu/t5`), or `None` when it can't be mapped.
+pub fn to_message(l: HookLine, qualify_hc: impl Fn(&str) -> Option<String>) -> Message {
+    let app = l.hc_terminal.as_deref().and_then(&qualify_hc);
+    let mut m: Message = l.into();
+    if let (Message::Hook(ev), Some(id)) = (&mut m, app) {
+        ev.workspaces.push((Workspace::HerdrApp, id));
+    }
+    m
 }
 
 impl From<HookLine> for Message {
@@ -82,7 +97,7 @@ mod tests {
     use super::*;
 
     fn line(state: HookState, cwd: &str) -> HookLine {
-        HookLine { v: 1, state, session_id: "s1".into(), cwd: cwd.into(), herdr_pane: Some("w5:p1".into()) }
+        HookLine { v: 1, state, session_id: "s1".into(), cwd: cwd.into(), herdr_pane: Some("w5:p1".into()), hc_terminal: None }
     }
 
     #[test]
@@ -114,6 +129,28 @@ mod tests {
     fn windows_cwd_basename() {
         let Message::Hook(ev) = line(HookState::Working, "C:\\Users\\b\\dev\\ajenda\\").into() else { panic!() };
         assert_eq!(ev.project, "ajenda");
+    }
+
+    #[test]
+    fn old_v1_line_without_hc_terminal_still_decodes() {
+        let l = decode(r#"{"v":1,"state":"done","session_id":"s","cwd":"/x","herdr_pane":null}"#).expect("decodes");
+        assert_eq!(l.hc_terminal, None);
+    }
+
+    #[test]
+    fn to_message_adds_qualified_herdr_app_workspace() {
+        let mut l = line(HookState::Working, "/x/p");
+        l.hc_terminal = Some("t5".into());
+        let Message::Hook(ev) = to_message(l, |t| Some(format!("wsl-ubuntu/{t}"))) else { panic!() };
+        assert_eq!(ev.workspaces, vec![(Workspace::Herdr, "w5:p1".to_string()), (Workspace::HerdrApp, "wsl-ubuntu/t5".to_string())]);
+    }
+
+    #[test]
+    fn to_message_skips_unqualifiable_terminal() {
+        let mut l = line(HookState::Working, "/x/p");
+        l.hc_terminal = Some("t5".into());
+        let Message::Hook(ev) = to_message(l, |_| None) else { panic!() };
+        assert_eq!(ev.workspaces, vec![(Workspace::Herdr, "w5:p1".to_string())]);
     }
 
     #[test]
