@@ -248,6 +248,7 @@ impl Core {
         if self.owned_by_workspace(&ev.workspaces) {
             // A workspace manager reports this session; drop any row the hook made before it confirmed it.
             self.sessions.remove(&key);
+            self.collapse_duplicates(&ev.workspaces);
             return;
         }
         let name = if ev.project.is_empty() {
@@ -265,6 +266,23 @@ impl Core {
             self.config.workspace_enabled(*w)
                 && self.panes.get(&(*w, id.clone())).is_some_and(|p| p.agent.is_some())
         })
+    }
+
+    /// If several enabled managers confirm terminals this hook ran in (a `herdr`
+    /// CLI pane inside a Herdr app terminal), they report the same session:
+    /// keep the Herdr app row and drop the others.
+    fn collapse_duplicates(&mut self, workspaces: &[(Workspace, String)]) {
+        let confirmed: Vec<&(Workspace, String)> = workspaces
+            .iter()
+            .filter(|(w, id)| self.config.workspace_enabled(*w) && self.panes.get(&(*w, id.clone())).is_some_and(|p| p.agent.is_some()))
+            .collect();
+        if confirmed.len() < 2 {
+            return;
+        }
+        let keep = confirmed.iter().find(|(w, _)| *w == Workspace::HerdrApp).unwrap_or(&confirmed[0]);
+        for (w, id) in confirmed.iter().filter(|c| **c != *keep) {
+            self.sessions.remove(&SessionKey { source: Source::from(*w), id: id.clone() });
+        }
     }
 
     fn on_pane(&mut self, w: Workspace, p: HerdrPane, now: u64) {

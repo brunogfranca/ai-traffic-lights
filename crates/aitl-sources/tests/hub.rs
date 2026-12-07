@@ -45,13 +45,15 @@ fn hub_starts_herdr_app_source_and_forwards_snapshot() {
         if let Message::Hook(ev) = rx.recv_timeout(Duration::from_secs(2)).expect("hook") { break ev; }
     };
     assert_eq!(ev.workspaces, vec![(aitl_core::Workspace::HerdrApp, "t5".to_string())]);
-    hub.set_herdr_app(false, Machines::All);
-    let off = loop {
-        match rx.recv_timeout(Duration::from_secs(2)).expect("disconnect") {
-            m @ Message::WorkspaceDisconnected(_) => break m,
-            _ => continue,
+    // Turning it off while also changing the machine filter: whatever the
+    // session still sends, the last word for the Herdr app must be "disconnected".
+    hub.set_herdr_app(false, Machines::ThisComputer);
+    let mut last = None;
+    while let Ok(m) = rx.recv_timeout(Duration::from_millis(1500)) {
+        if matches!(m, Message::WorkspaceSnapshot(aitl_core::Workspace::HerdrApp, _) | Message::WorkspaceEvent(aitl_core::Workspace::HerdrApp, _) | Message::WorkspaceDisconnected(aitl_core::Workspace::HerdrApp)) {
+            last = Some(m);
         }
-    };
-    assert_eq!(off, Message::WorkspaceDisconnected(aitl_core::Workspace::HerdrApp));
+    }
+    assert_eq!(last, Some(Message::WorkspaceDisconnected(aitl_core::Workspace::HerdrApp)));
     hub.stop();
 }

@@ -130,23 +130,36 @@ mod windows_impl {
                 attempt = 0;
                 // This distro's herdr-core id (if the Herdr app runs here): it
                 // counts as "this computer" and maps hooks to Herdr app terminals.
-                let core = relay_core_id(&mut mux);
-                if let Some(id) = &core {
-                    if let Ok(mut v) = view.lock() {
-                        if !v.local_core_ids.contains(id) {
-                            v.local_core_ids.push(id.clone());
+                // Asked again every 30 s until known: the Herdr app may start its
+                // WSL core after this relay (otherwise hooks would count twice).
+                let core: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+                let mut core_asked: Option<std::time::Instant> = None;
+                let learn_core = |mux: &mut crate::wsl::mux::MuxTransport, asked: &mut Option<std::time::Instant>| {
+                    if core.lock().map(|c| c.is_some()).unwrap_or(true) || asked.is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+                        return;
+                    }
+                    *asked = Some(std::time::Instant::now());
+                    if let Some(id) = relay_core_id(mux) {
+                        if let Ok(mut v) = view.lock() {
+                            if !v.local_core_ids.contains(&id) {
+                                v.local_core_ids.push(id.clone());
+                            }
+                        }
+                        if let Ok(mut c) = core.lock() {
+                            *c = Some(id);
                         }
                     }
-                }
+                };
+                learn_core(&mut mux, &mut core_asked);
                 if let Some(hooks) = mux.take_hooks() {
-                    let (out, view) = (out.clone(), view.clone());
+                    let (out, view, core) = (out.clone(), view.clone(), core.clone());
                     std::thread::spawn(move || {
                         for line in hooks {
                             if let Some(h) = decode(&line) {
                                 let msg = to_message(h, |t| {
-                                    let c = core.as_deref()?;
+                                    let c = core.lock().ok()?.clone()?;
                                     let v = view.lock().ok()?;
-                                    qualify(&v, c, t)
+                                    qualify(&v, &c, t)
                                 });
                                 let _ = out.send(msg);
                             }
@@ -156,6 +169,7 @@ mod windows_impl {
                 let mut herdr_attempt = 0;
                 let mut lost = false;
                 while !stop.load(Ordering::SeqCst) && !exited(&mut child) {
+                    learn_core(&mut mux, &mut core_asked);
                     if !use_herdr || !herdr.load(Ordering::SeqCst) {
                         std::thread::sleep(Duration::from_millis(200));
                         continue;

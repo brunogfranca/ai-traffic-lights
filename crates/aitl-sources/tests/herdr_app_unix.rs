@@ -4,7 +4,7 @@ use aitl_sources::herdr::session::{HerdrTransport, SessionEnd};
 use aitl_sources::herdr::supervisor::supervise_with;
 use aitl_sources::herdr::unix::UnixTransport;
 use aitl_sources::herdr_app::protocol::View;
-use aitl_sources::herdr_app::session::run_app_session;
+use aitl_sources::herdr_app::session::{run_app_session, run_app_session_with};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -103,4 +103,19 @@ fn core_down_sends_workspace_disconnected() {
     assert_eq!(got, Message::WorkspaceDisconnected(Workspace::HerdrApp));
     stop.store(true, Ordering::SeqCst);
     h.join().unwrap();
+}
+
+#[test]
+fn session_resyncs_periodically_so_stale_rows_cannot_stick() {
+    let path = sock("resync");
+    let _core = FakeCore::start(path.clone(), 1);
+    let (out, rx) = mpsc::channel();
+    let stop = AtomicBool::new(false);
+    let v = view();
+    let end = std::thread::scope(|s| {
+        let h = s.spawn(|| run_app_session_with(&mut UnixTransport { path: path.clone() }, &v, &out, &stop, Duration::from_millis(300)));
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(3)), Ok(Message::WorkspaceSnapshot(..))));
+        h.join().unwrap()
+    });
+    assert_eq!(end, SessionEnd::Lost, "ends after the resync interval so the supervisor fetches a fresh snapshot");
 }

@@ -15,6 +15,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
+/// A fresh snapshot this often reconciles anything an unseen event left stale
+/// (e.g. a remote machine disconnecting). Reconnecting resyncs without re-blinking.
+const RESYNC: Duration = Duration::from_secs(600);
 
 /// Sends one request on a fresh connection and returns the first reply.
 fn ask(t: &mut dyn HerdrTransport, id: u64, method: &str) -> Result<Incoming, String> {
@@ -37,6 +40,11 @@ fn panes(terminals: &HashMap<String, Terminal>, view: &View) -> Vec<HerdrPane> {
 }
 
 pub fn run_app_session(t: &mut dyn HerdrTransport, view: &Mutex<View>, out: &Sender<Message>, stop: &AtomicBool) -> SessionEnd {
+    run_app_session_with(t, view, out, stop, RESYNC)
+}
+
+/// `run_app_session` with a custom resync interval (tests).
+pub fn run_app_session_with(t: &mut dyn HerdrTransport, view: &Mutex<View>, out: &Sender<Message>, stop: &AtomicBool, resync: Duration) -> SessionEnd {
     match ask(t, 1, "rpc.discover") {
         Ok(Incoming::Discover { generation_ok: true }) => {}
         Ok(Incoming::Discover { generation_ok: false }) => return SessionEnd::Failed("unsupported herdr-core protocol generation".into()),
@@ -67,10 +75,14 @@ pub fn run_app_session(t: &mut dyn HerdrTransport, view: &Mutex<View>, out: &Sen
     let mut terminals: HashMap<String, Terminal> = HashMap::new();
     let mut got_snapshot = false;
     let mut last_view = view.lock().unwrap().clone();
+    let started = std::time::Instant::now();
 
     loop {
         if stop.load(Ordering::SeqCst) {
             return SessionEnd::Stopped;
+        }
+        if got_snapshot && started.elapsed() >= resync {
+            return SessionEnd::Lost; // the supervisor reconnects at once and gets a fresh snapshot
         }
         // A settings change (all machines / this computer) re-sends the whole picture.
         let current = view.lock().unwrap().clone();

@@ -145,6 +145,8 @@ fn native_herdr(out: Sender<Message>, herdr: Arc<AtomicBool>, stop: Arc<AtomicBo
             },
         );
         session_stop.store(true, Ordering::SeqCst);
+        // Same as the Herdr app source: a final "disconnected" once the session has stopped.
+        let _ = out.send(Message::WorkspaceDisconnected(Workspace::Herdr));
     }
 }
 
@@ -186,5 +188,8 @@ fn herdr_app_source(out: Sender<Message>, enabled: Arc<AtomicBool>, view: Arc<Mu
             },
         );
         session_stop.store(true, Ordering::SeqCst);
+        // The session has fully stopped now: anything it sent after the toggle
+        // is cleared by this final "disconnected".
+        let _ = out.send(Message::WorkspaceDisconnected(Workspace::HerdrApp));
     }
 }

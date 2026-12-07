@@ -61,3 +61,14 @@ fn disabled_manager_does_not_own_hooks() {
     c.update(hook("s1", Status::Working, vec![(Workspace::HerdrApp, "t5")]), 10);
     assert_eq!(c.view().rows.len(), 2, "hook kept when the Herdr app source is off");
 }
+
+#[test]
+fn both_managers_reporting_the_same_session_collapse_to_one_row() {
+    let mut c = Core::new(both_on());
+    c.update(Message::WorkspaceSnapshot(Workspace::HerdrApp, vec![app_pane("t5", HerdrStatus::Working)]), 0);
+    c.update(Message::WorkspaceSnapshot(Workspace::Herdr, vec![app_pane("w5:p1", HerdrStatus::Working)]), 0);
+    assert_eq!(c.view().rows.len(), 2, "two managers, no link yet");
+    // The hook proves both terminals host the same Claude session.
+    c.update(hook("s1", Status::Working, vec![(Workspace::Herdr, "w5:p1"), (Workspace::HerdrApp, "t5")]), 10);
+    assert_eq!(sources(&c), vec![Source::HerdrApp], "the Herdr app row is kept");
+}
