@@ -2,3 +2,7 @@
 
 pub mod protocol;
 pub mod session;
+
+#[cfg(unix)]
+pub mod unix;
+pub mod supervisor;
