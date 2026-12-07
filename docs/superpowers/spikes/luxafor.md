@@ -12,13 +12,19 @@ Device: Luxafor Flag (`04D8:F372`), one HID interface: usage page `0xff00`, usag
 | Unplug during a loop | `open` fails with `HidApiError "No HID devices with requested VID/PID found in the system."` (~1/s while unplugged). No write error was observed (the unplug fell between writes). |
 | Replug | `refresh_devices()` + `open(VID, PID)` recovers with no restart. |
 
-## macOS 26
+## macOS 26 (owner-verified, 6 Dec 2026)
 
-Pending: owner runs Task 2 Steps 4–5 on the Mac (`cargo run -- list`, `color 255 0 255`, `color-noprefix 0 0 255`, the Luxafor app test, unplug during `cycle`).
+| Check | Result |
+|---|---|
+| 9-byte write with leading report-id `0x00` | **Works** (magenta shown). |
+| 8-byte write without report-id | **Also works** on macOS (blue replaced magenta), unlike Windows. |
+| Unplug during a loop | The in-flight write failed: `HidApiError "Device is disconnected"`; then `open` failed with "No HID devices with requested VID/PID found" (~1/s). |
+| Replug | `refresh_devices()` + `open(VID, PID)` recovered with no restart. |
+| Luxafor app running | Not tested on macOS. |
 
 ## Consequences for Plan 4 (Luxafor indicator)
 
-- Always send the 9-byte form with the leading `0x00` on Windows. A successful `write` proves nothing, so correctness can't be detected at runtime: the byte layout must be right per OS (confirm macOS).
+- Always send the 9-byte form with the leading `0x00`, on **both** OSes: it works on Windows and macOS, while the 8-byte form fails silently on Windows. One code path. A successful `write` proves nothing on Windows, so the layout must simply be right.
 - There is no "device busy" error to report on Windows. Replace the planned "in use" message with: if a `LuxaforApp` process is running, show "The Luxafor app is also controlling your light; close it so the colours don't fight."
-- Hot-plug: on any `open`/`write` error, drop the handle and retry `refresh_devices()` + `open` about once a second. The light's absence is not an error state.
+- Hot-plug (same on both OSes; macOS also reports `Device is disconnected` on the write in flight): on any `open`/`write` error, drop the handle and retry `refresh_devices()` + `open` about once a second. The light's absence is not an error state.
 - The earlier belief that "the Luxafor app blocks vibesignal" came from the report-id bug, not from locking.
