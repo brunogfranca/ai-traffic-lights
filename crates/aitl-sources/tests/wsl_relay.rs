@@ -1,0 +1,117 @@
+#![cfg(unix)]
+mod common;
+use aitl_sources::herdr::protocol;
+use aitl_sources::herdr::session::HerdrTransport;
+use aitl_sources::hook::{send, Endpoint};
+use aitl_sources::wsl::mux::{launcher_args, spawn_relay, RELAY_PY};
+use common::{sock, FakeHerdr};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+fn home(name: &str) -> PathBuf {
+    let h = std::env::temp_dir().join(format!("aitl-relay-home-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&h);
+    std::fs::create_dir_all(&h).unwrap();
+    h
+}
+
+fn relay_cmd(home: &Path, herdr: &Path) -> Command {
+    let script = std::env::temp_dir().join(format!("aitl-relay-{}.py", std::process::id()));
+    std::fs::write(&script, RELAY_PY).unwrap();
+    let mut c = Command::new("python3");
+    c.arg("-u").arg(script).env("HOME", home).env("HERDR_SOCKET_PATH", herdr);
+    c
+}
+
+fn wait_exit(child: &mut std::process::Child, within: Duration) -> Option<i32> {
+    let start = Instant::now();
+    while start.elapsed() < within {
+        if let Ok(Some(st)) = child.try_wait() { return st.code(); }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    None
+}
+
+#[test]
+fn relay_says_hello_and_forwards_hook_lines() {
+    let h = home("hello");
+    let (mut mux, mut child) = spawn_relay(relay_cmd(&h, &sock("hello-herdr"))).unwrap();
+    assert!(mux.wait_ready(Duration::from_secs(3)), "hello");
+    let hooks = mux.take_hooks().unwrap();
+    assert!(send(&Endpoint::UnixPath(h.join(".cache/aitl/hook.sock")), "{\"v\":1}", Duration::from_millis(500)));
+    assert_eq!(hooks.recv_timeout(Duration::from_secs(2)).unwrap(), "{\"v\":1}");
+    let _ = child.kill();
+}
+
+#[test]
+fn relay_proxies_two_herdr_connections_independently() {
+    let h = home("two");
+    let herdr = sock("two-herdr");
+    let _srv = FakeHerdr::start(herdr.clone());
+    let (mut mux, mut child) = spawn_relay(relay_cmd(&h, &herdr)).unwrap();
+    assert!(mux.wait_ready(Duration::from_secs(3)));
+    let a = mux.open().unwrap();
+    let b = mux.open().unwrap();
+    a.tx.send(protocol::agent_list("x")).unwrap();
+    b.tx.send(protocol::subscribe_pane("y", "w5:p1")).unwrap();
+    assert!(a.rx.recv_timeout(Duration::from_secs(2)).unwrap().contains("agent_list"));
+    assert!(b.rx.recv_timeout(Duration::from_secs(2)).unwrap().contains("subscription_started"));
+    assert!(b.rx.recv_timeout(Duration::from_secs(2)).unwrap().contains("agent_status_changed"));
+    assert!(a.rx.recv_timeout(Duration::from_millis(200)).is_err(), "a only sees its own replies");
+    let _ = child.kill();
+}
+
+#[test]
+fn relay_exits_when_stdin_closes() {
+    let h = home("eof");
+    let mut child = relay_cmd(&h, &sock("eof-herdr")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    drop(child.stdin.take());
+    assert!(wait_exit(&mut child, Duration::from_secs(3)).is_some(), "relay must not outlive the host");
+}
+
+#[test]
+fn second_relay_refuses_while_first_holds_lock() {
+    let h = home("lock");
+    let herdr = sock("lock-herdr");
+    let (mut mux, mut first) = spawn_relay(relay_cmd(&h, &herdr)).unwrap();
+    assert!(mux.wait_ready(Duration::from_secs(3)));
+    let mut second = relay_cmd(&h, &herdr).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    assert_eq!(wait_exit(&mut second, Duration::from_secs(3)), Some(3));
+    let hooks = mux.take_hooks().unwrap();
+    assert!(send(&Endpoint::UnixPath(h.join(".cache/aitl/hook.sock")), "still-first", Duration::from_millis(500)));
+    assert_eq!(hooks.recv_timeout(Duration::from_secs(2)).unwrap(), "still-first");
+    let _ = first.kill();
+}
+
+#[test]
+fn garbage_from_host_is_ignored() {
+    let h = home("garbage");
+    let herdr = sock("garbage-herdr");
+    let _srv = FakeHerdr::start(herdr.clone());
+    let mut child = relay_cmd(&h, &herdr).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    writeln!(stdin, "not json").unwrap();
+    writeln!(stdin, "{{\"op\":\"teleport\"}}").unwrap();
+    writeln!(stdin, "{{\"op\":\"open\",\"c\":1}}").unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let start = Instant::now();
+    let mut opened = false;
+    let mut line = String::new();
+    while start.elapsed() < Duration::from_secs(3) && !opened {
+        line.clear();
+        if out.read_line(&mut line).unwrap() == 0 { break; }
+        opened = line.contains("\"opened\"");
+    }
+    assert!(opened, "relay survived garbage and still opened a connection");
+    let _ = child.kill();
+}
+
+#[test]
+fn launcher_args_keep_distro_as_one_argument() {
+    let a = launcher_args("My Distro ü");
+    assert_eq!(&a[..2], &["-d".to_string(), "My Distro ü".to_string()]);
+    assert_eq!(&a[2..6], &["-e", "python3", "-u", "-c"].map(String::from));
+    assert!(a[6].starts_with("import base64;exec(base64.b64decode('"));
+}
