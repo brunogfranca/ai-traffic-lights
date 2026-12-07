@@ -40,6 +40,23 @@ fn apply_material(w: &WebviewWindow) {
     }
 }
 
+/// macOS: let the popover appear over full-screen apps and on every Space.
+/// Tauri's own setting only adds CanJoinAllSpaces; full screen also needs
+/// FullScreenAuxiliary and a level above normal windows.
+#[cfg(target_os = "macos")]
+fn float_over_fullscreen(w: &WebviewWindow) {
+    use objc2_app_kit::{NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior};
+    let Ok(ptr) = w.ns_window() else { return println!("ns_window unavailable") };
+    // SAFETY: Tauri hands out the live NSWindow; setup runs on the main thread.
+    let win: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+    let behaviour = win.collectionBehavior()
+        | NSWindowCollectionBehavior::CanJoinAllSpaces
+        | NSWindowCollectionBehavior::FullScreenAuxiliary;
+    win.setCollectionBehavior(behaviour);
+    win.setLevel(NSStatusWindowLevel);
+    println!("float_over_fullscreen: behaviour={:?} level={}", win.collectionBehavior(), win.level());
+}
+
 fn toggle(w: &WebviewWindow, hidden_at: &AtomicU64) {
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
@@ -66,6 +83,8 @@ fn main() {
 
             let popover = app.get_webview_window("popover").expect("popover window");
             apply_material(&popover);
+            #[cfg(target_os = "macos")]
+            float_over_fullscreen(&popover);
 
             let hidden_at = Arc::new(AtomicU64::new(0));
             let h = hidden_at.clone();
