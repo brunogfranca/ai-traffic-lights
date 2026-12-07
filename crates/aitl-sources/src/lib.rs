@@ -1,0 +1,3 @@
+//! Sources: turn Claude Code hooks and Herdr into `aitl_core::Message`s.
+
+pub mod wire;

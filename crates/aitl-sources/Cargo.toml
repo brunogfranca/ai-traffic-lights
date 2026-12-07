@@ -1,0 +1,10 @@
+[package]
+name = "aitl-sources"
+version = "0.1.0"
+edition = "2021"
+description = "Event sources for AI Traffic Lights: Claude Code hooks, Herdr, WSL relay, hook installer."
+
+[dependencies]
+aitl-core = { path = "../aitl-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
