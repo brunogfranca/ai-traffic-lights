@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/aitl-core"]
+resolver = "2"

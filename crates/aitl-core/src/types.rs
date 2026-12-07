@@ -1,0 +1,207 @@
+//! Plain data types shared by the core and (later) the app shell and UI.
+
+use serde::{Deserialize, Serialize};
+
+/// An RGB colour, one byte per channel.
+pub type Rgb = [u8; 3];
+
+/// What a session is doing. "Idle" is not a status: it ends the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Status {
+    Working,
+    Done,
+    Blocked,
+}
+
+impl Status {
+    /// Higher means more urgent: Blocked > Done > Working.
+    pub fn rank(self) -> u8 {
+        match self {
+            Status::Working => 1,
+            Status::Done => 2,
+            Status::Blocked => 3,
+        }
+    }
+
+    /// Full-strength colour for this status.
+    pub fn base_rgb(self) -> Rgb {
+        match self {
+            Status::Blocked => [255, 0, 0],
+            Status::Done => [0, 255, 0],
+            Status::Working => [255, 180, 0],
+        }
+    }
+}
+
+/// Where a session's events come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Source {
+    Claude,
+    Herdr,
+}
+
+/// Identifies one session: its source plus that source's own id.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SessionKey {
+    pub source: Source,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HookKind {
+    Status(Status),
+    End,
+}
+
+/// One Claude Code hook call, as forwarded by the hook helper.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookEvent {
+    pub session_id: String,
+    pub project: String,
+    pub kind: HookKind,
+    /// `HERDR_PANE_ID` from the hook's environment, if it ran inside a Herdr pane.
+    pub herdr_pane: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HerdrStatus {
+    Idle,
+    Working,
+    Blocked,
+    Done,
+    Unknown,
+}
+
+/// One Herdr pane, from an event or a snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HerdrPane {
+    pub pane_id: String,
+    pub name: String,
+    /// `None` when no agent runs in the pane.
+    pub agent: Option<String>,
+    pub status: HerdrStatus,
+}
+
+/// What the light does when a status takes over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LightMode {
+    BlinkThenDim,
+    BlinkThenOff,
+    Dim,
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightConfig {
+    /// "Max brightness" setting, percent.
+    pub max_pct: u8,
+    /// "Dimmed brightness" setting, percent: where the light settles.
+    pub dimmed_pct: u8,
+    pub blocked: LightMode,
+    pub done: LightMode,
+    pub working: LightMode,
+}
+
+impl Default for LightConfig {
+    fn default() -> Self {
+        LightConfig {
+            max_pct: 100,
+            dimmed_pct: 15,
+            blocked: LightMode::BlinkThenDim,
+            done: LightMode::BlinkThenDim,
+            working: LightMode::Dim,
+        }
+    }
+}
+
+impl LightConfig {
+    /// The mode configured for a status.
+    pub fn mode(&self, s: Status) -> LightMode {
+        match s {
+            Status::Blocked => self.blocked,
+            Status::Done => self.done,
+            Status::Working => self.working,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Config {
+    pub herdr_enabled: bool,
+    pub light: LightConfig,
+}
+
+/// Everything the shell can tell the core.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Message {
+    Hook(HookEvent),
+    HerdrEvent(HerdrPane),
+    HerdrSnapshot(Vec<HerdrPane>),
+    HerdrDisconnected,
+    DismissAll,
+    Tick,
+    SetConfig(Config),
+}
+
+/// The popover's big line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Headline {
+    NeedsYou { name: String },
+    YourMove { name: String },
+    AllWorking { count: usize },
+    AllQuiet,
+}
+
+/// One session as the popover lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionRow {
+    pub key: SessionKey,
+    pub name: String,
+    pub agent: String,
+    pub status: Status,
+    pub since_ms: u64,
+    pub acknowledged: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrayView {
+    pub headline: Headline,
+    pub rows: Vec<SessionRow>,
+}
+
+/// Everything the core asks the shell to do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Effect {
+    Tray(TrayView),
+    /// `None` turns the light off.
+    Light(Option<Rgb>),
+    /// Send `Message::Tick` at this time (ms).
+    WakeAt(u64),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_rank_orders_blocked_done_working() {
+        assert!(Status::Blocked.rank() > Status::Done.rank());
+        assert!(Status::Done.rank() > Status::Working.rank());
+    }
+
+    #[test]
+    fn base_colours_match_spec() {
+        assert_eq!(Status::Blocked.base_rgb(), [255, 0, 0]);
+        assert_eq!(Status::Done.base_rgb(), [0, 255, 0]);
+        assert_eq!(Status::Working.base_rgb(), [255, 180, 0]);
+    }
+
+    #[test]
+    fn light_config_defaults_match_spec() {
+        let c = LightConfig::default();
+        assert_eq!((c.max_pct, c.dimmed_pct), (100, 15));
+        assert_eq!(c.mode(Status::Blocked), LightMode::BlinkThenDim);
+        assert_eq!(c.mode(Status::Done), LightMode::BlinkThenDim);
+        assert_eq!(c.mode(Status::Working), LightMode::Dim);
+    }
+}
