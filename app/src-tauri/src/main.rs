@@ -1,5 +1,7 @@
 //! AI Traffic Lights app. Also the hook helper: `aitl hook <state> --aitl-v1`.
 
+#[allow(dead_code)] // wired into the app in Task 6
+mod engine;
 mod hook_mode;
 #[allow(dead_code)] // wired into the app in Task 6
 mod light;
