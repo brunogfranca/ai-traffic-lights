@@ -35,3 +35,15 @@ Run with `aitl-dev install-hooks` / `--wsl Ubuntu`, then `aitl-dev run --herdr -
 | macOS: Herdr | **No Herdr server on the Mac.** The owner uses the **Herdr desktop app**, whose terminals set only `HC_SCOPE`, `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` (`~/.local/state/herdr-core/default/default.sock`), no `herdr` CLI, no `~/.config/herdr/herdr.sock`, no `HERDR_PANE_ID`. Sessions there are tracked by hooks, with no double counting |
 
 **Finding (7 Dec 2026):** the Herdr integration targets the `herdr` CLI workspace server (documented socket API). The Herdr desktop app's own terminal layer ("herdr-core") is undocumented (herdr.dev docs cover only the CLI). Desktop-app-only users, including the owner, are fully covered by Claude hooks. Proposed: keep the CLI integration; the wizard's "Do you use Herdr?" step detects a running Herdr server; ask the Herdr developers about a public agent-status API in the desktop app.
+
+## Plan 3b checks (Herdr app source, Windows 11 + WSL2, 7 Dec 2026)
+
+`aitl-dev run --herdr-app --wsl Ubuntu` against the Windows Herdr app's core (named pipe), which aggregates `wsl-ubuntu` and `macbook`.
+
+| Check | Result |
+|---|---|
+| All machines (default) | 19 terminals, 15 with an agent: 4 WSL + 11 Mac sessions, named by title with machine prefixes ("macbook · EAS init") |
+| This session through Herdr app and hooks | Hook line labelled `(HerdrApp, "wsl-ubuntu/t5")` (relay learned WSL's core id, mapped via the Windows core's machine list); the session appears **once** |
+| This computer only | Windows terminal + the 4 WSL sessions; all Mac sessions hidden |
+| Hooks removed afterwards | settings.json byte-identical to the backup |
+| macOS | Pending (Step 6) |
