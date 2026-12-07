@@ -4,6 +4,8 @@
 mod engine;
 mod hook_mode;
 #[allow(dead_code)] // wired into the app in Task 6
+mod popover;
+#[allow(dead_code)] // wired into the app in Task 6
 mod tray;
 #[allow(dead_code)] // wired into the app in Task 6
 mod light;

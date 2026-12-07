@@ -1,0 +1,214 @@
+//! The "Show sessions" popover window: placement, materials, hiding, and the
+//! commands its page calls. Follows the Plan 1 spike (docs/superpowers/spikes/tray.md).
+
+use crate::engine::Input;
+use crate::light::luxafor::LightStatus;
+use aitl_core::{Message, TrayView};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager, Rect, State, WebviewWindow, WindowEvent};
+use tauri_plugin_positioner::{Position, WindowExt};
+
+/// After a blur-hide, ignore tray clicks for this long (the click that caused
+/// the blur would otherwise reopen it; measured 73–87 ms on Windows).
+const REOPEN_GUARD_MS: u64 = 250;
+const LABEL: &str = "popover";
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Shared with the page's commands and the engine's popover sink.
+pub struct PopoverState {
+    pub tx: Mutex<Sender<Input>>,
+    pub last: Mutex<Option<Value>>,
+    pub light: Arc<Mutex<LightStatus>>,
+    pub hidden_at: AtomicU64,
+}
+
+/// What the page renders: the view plus the light's status.
+pub fn payload(view: &TrayView, light: LightStatus) -> Value {
+    json!({ "view": view, "light_status": light })
+}
+
+/// Engine sink: remember the latest payload and push it to the page.
+pub fn show_view(app: &AppHandle, view: &TrayView) {
+    let state = app.state::<PopoverState>();
+    let light = state.light.lock().map(|l| *l).unwrap_or(LightStatus::NotConnected);
+    let p = payload(view, light);
+    if let Ok(mut last) = state.last.lock() {
+        *last = Some(p.clone());
+    }
+    let _ = app.emit_to(LABEL, "view", p);
+}
+
+#[tauri::command]
+pub fn dismiss_all(state: State<'_, PopoverState>) {
+    if let Ok(tx) = state.tx.lock() {
+        let _ = tx.send(Input::Core(Message::DismissAll));
+    }
+}
+
+#[tauri::command]
+pub fn current_view(state: State<'_, PopoverState>) -> Option<Value> {
+    state.last.lock().ok().and_then(|l| l.clone())
+}
+
+/// The page reports its content height; the window follows (no empty space).
+#[tauri::command]
+pub fn resize(window: WebviewWindow, height: f64) {
+    let _ = window.set_size(tauri::LogicalSize::new(320.0, height.clamp(60.0, 600.0)));
+}
+
+/// "mac", "win" (Windows 11, Mica) or "win10" (solid background).
+#[tauri::command]
+pub fn os_style() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "mac"
+    } else if windows_11() {
+        "win"
+    } else {
+        "win10"
+    }
+}
+
+#[cfg(windows)]
+fn windows_11() -> bool {
+    // Windows 11 reports build 22000 or later.
+    let out = std::process::Command::new("cmd").args(["/c", "ver"]).output();
+    out.ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).split('.').nth(2).and_then(|b| b.trim_end_matches(']').trim().parse::<u32>().ok()))
+        .is_some_and(|build| build >= 22000)
+}
+
+#[cfg(not(windows))]
+fn windows_11() -> bool {
+    false
+}
+
+/// macOS major version from `sw_vers` (Liquid Glass needs 26+).
+#[cfg(target_os = "macos")]
+fn macos_major() -> u32 {
+    std::process::Command::new("sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).split('.').next().and_then(|m| m.trim().parse().ok()))
+        .unwrap_or(0)
+}
+
+fn apply_material(w: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        if windows_11() {
+            let _ = window_vibrancy::apply_mica(w, None);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use window_vibrancy::{apply_liquid_glass, apply_vibrancy, NSGlassEffectViewStyle, NSVisualEffectMaterial};
+        let glass = macos_major() >= 26 && apply_liquid_glass(w, NSGlassEffectViewStyle::Regular, None, Some(18.0)).is_ok();
+        if !glass {
+            let _ = apply_vibrancy(w, NSVisualEffectMaterial::Popover, None, Some(18.0));
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+tauri_nspanel::tauri_panel! {
+    panel!(PopoverPanel {
+        config: {
+            can_become_key_window: true,
+            is_floating_panel: true
+        }
+    })
+
+    panel_event!(PopoverEvents {
+        window_did_resign_key(notification: &NSNotification) -> ()
+    })
+}
+
+/// macOS: a non-activating NSPanel is the only way to show over full-screen apps.
+#[cfg(target_os = "macos")]
+fn make_panel(w: &WebviewWindow) {
+    use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt};
+    let Ok(panel) = w.to_panel::<PopoverPanel>() else { return };
+    panel.set_level(PanelLevel::Status.value());
+    let _ = panel.add_style_mask(StyleMask::empty().nonactivating_panel().into());
+    panel.set_collection_behavior(CollectionBehavior::new().full_screen_auxiliary().can_join_all_spaces().into());
+    let handler = PopoverEvents::new();
+    let app = w.app_handle().clone();
+    handler.window_did_resign_key(move |_| {
+        if let Ok(p) = app.get_webview_panel(LABEL) {
+            if p.is_visible() {
+                p.hide();
+                app.state::<PopoverState>().hidden_at.store(now_ms(), Ordering::SeqCst);
+            }
+        }
+    });
+    panel.set_event_handler(Some(handler.as_ref()));
+    std::mem::forget(handler); // the delegate must live as long as the app
+}
+
+pub fn setup_popover(app: &AppHandle) -> tauri::Result<()> {
+    let w = app.get_webview_window(LABEL).ok_or(tauri::Error::WindowNotFound)?;
+    apply_material(&w);
+    #[cfg(target_os = "macos")]
+    make_panel(&w);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let (w2, app2) = (w.clone(), app.clone());
+        w.on_window_event(move |e| {
+            if let WindowEvent::Focused(false) = e {
+                if w2.is_visible().unwrap_or(false) {
+                    let _ = w2.hide();
+                    app2.state::<PopoverState>().hidden_at.store(now_ms(), Ordering::SeqCst);
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Left click on the tray (or "Show sessions"): open next to the icon, or close.
+pub fn toggle(app: &AppHandle, click_rect: Option<Rect>) {
+    let Some(w) = app.get_webview_window(LABEL) else { return };
+    let state = app.state::<PopoverState>();
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::ManagerExt;
+        if let Ok(p) = app.get_webview_panel(LABEL) {
+            if p.is_visible() {
+                p.hide();
+                return;
+            }
+            if now_ms().saturating_sub(state.hidden_at.load(Ordering::SeqCst)) < REOPEN_GUARD_MS {
+                return;
+            }
+            let _ = w.move_window_constrained(Position::TrayCenter);
+            // The positioner puts the window over the icon on macOS: move it just below.
+            if let (Some(rect), Ok(pos), Ok(sf)) = (click_rect, w.outer_position(), w.scale_factor()) {
+                let r = rect.position.to_physical::<i32>(sf);
+                let s = rect.size.to_physical::<i32>(sf);
+                let _ = w.set_position(tauri::PhysicalPosition { x: pos.x, y: r.y + s.height });
+            }
+            p.show_and_make_key();
+            return;
+        }
+    }
+    let _ = click_rect;
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.hide();
+        return;
+    }
+    if now_ms().saturating_sub(state.hidden_at.load(Ordering::SeqCst)) < REOPEN_GUARD_MS {
+        return;
+    }
+    // Above a bottom taskbar (below a top one), kept on screen.
+    let _ = w.move_window_constrained(Position::TrayCenter);
+    let _ = w.show();
+    let _ = w.set_focus();
+}
