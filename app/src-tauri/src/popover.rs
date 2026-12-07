@@ -105,30 +105,13 @@ fn windows_11() -> bool {
 
 /// macOS major version from `sw_vers` (Liquid Glass needs 26+).
 #[cfg(target_os = "macos")]
-fn macos_major() -> u32 {
+pub(crate) fn macos_major() -> u32 {
     std::process::Command::new("sw_vers")
         .arg("-productVersion")
         .output()
         .ok()
         .and_then(|o| String::from_utf8_lossy(&o.stdout).split('.').next().and_then(|m| m.trim().parse().ok()))
         .unwrap_or(0)
-}
-
-fn apply_material(w: &WebviewWindow) {
-    #[cfg(windows)]
-    {
-        if windows_11() {
-            let _ = window_vibrancy::apply_mica(w, None);
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        use window_vibrancy::{apply_liquid_glass, apply_vibrancy, NSGlassEffectViewStyle, NSVisualEffectMaterial};
-        let glass = macos_major() >= 26 && apply_liquid_glass(w, NSGlassEffectViewStyle::Regular, None, Some(18.0)).is_ok();
-        if !glass {
-            let _ = apply_vibrancy(w, NSVisualEffectMaterial::Popover, None, Some(18.0));
-        }
-    }
 }
 
 /// The panel class lives in its own module: the macro imports names (such as
@@ -176,7 +159,7 @@ mod mac_panel {
 
 pub fn setup_popover(app: &AppHandle) -> tauri::Result<()> {
     let w = app.get_webview_window(LABEL).ok_or(tauri::Error::WindowNotFound)?;
-    apply_material(&w);
+    crate::material::apply(&w, Some(18.0), false);
     #[cfg(target_os = "macos")]
     mac_panel::make_panel(&w);
     let w2 = w.clone();

@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"","local":true,"windows":["popover","settings","wizard"],"permissions":["core:default","core:event:default"]}}
+{"default":{"identifier":"default","description":"","local":true,"windows":["popover","settings","wizard"],"permissions":["core:default","core:event:default","core:window:allow-start-dragging"]}}

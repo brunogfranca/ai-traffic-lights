@@ -7,6 +7,7 @@
 mod controller;
 mod defaults;
 mod detect;
+mod material;
 mod wizard_close;
 mod engine;
 mod hook_mode;
@@ -261,6 +262,13 @@ fn main() {
                 if first_run {
                     let _ = w.show();
                     let _ = w.set_focus();
+                }
+            }
+            // Settings and the wizard: dark "Signal" look over the OS material.
+            for label in ["settings", "wizard"] {
+                if let Some(w) = app.get_webview_window(label) {
+                    let _ = w.set_theme(Some(tauri::Theme::Dark));
+                    material::apply(&w, None, true);
                 }
             }
             // Closing Settings hides it, so it can be opened again.

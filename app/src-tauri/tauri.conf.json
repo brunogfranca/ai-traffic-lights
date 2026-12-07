@@ -31,7 +31,10 @@
         "minWidth": 640,
         "minHeight": 420,
         "visible": false,
-        "center": true
+        "center": true,
+        "transparent": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       },
       {
         "label": "wizard",
@@ -41,7 +44,10 @@
         "height": 480,
         "resizable": false,
         "visible": false,
-        "center": true
+        "center": true,
+        "transparent": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       }
     ],
     "security": {
