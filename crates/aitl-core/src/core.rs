@@ -6,6 +6,8 @@ use crate::types::*;
 
 /// Shown when a Claude hook carries no project name.
 const UNNAMED_CLAUDE: &str = "Claude session";
+/// A Claude session silent in Working this long is treated as crashed.
+const WORKING_TTL_MS: u64 = 600_000;
 
 /// What the core remembers about one session.
 #[derive(Debug, Clone)]
@@ -25,11 +27,13 @@ pub struct Core {
     herdr_panes: HashMap<String, HerdrPane>,
     /// Last view sent to the shell, so unchanged views aren't re-sent.
     last_view: Option<TrayView>,
+    /// Last wake-up time requested, so the same request isn't repeated.
+    last_wake: Option<u64>,
 }
 
 impl Core {
     pub fn new(config: Config) -> Core {
-        Core { config, sessions: HashMap::new(), herdr_panes: HashMap::new(), last_view: None }
+        Core { config, sessions: HashMap::new(), herdr_panes: HashMap::new(), last_view: None, last_wake: None }
     }
 
     /// Applies one message at time `now_ms` and returns what the shell should do.
@@ -42,7 +46,9 @@ impl Core {
                 self.herdr_panes.clear();
                 self.sessions.retain(|k, _| k.source != Source::Herdr);
             }
-            Message::DismissAll | Message::Tick | Message::SetConfig(_) => {}
+            Message::DismissAll => self.dismiss_all(),
+            Message::Tick => self.expire(now_ms),
+            Message::SetConfig(_) => {}
         }
         self.effects()
     }
@@ -63,7 +69,8 @@ impl Core {
             .collect();
         // Most urgent first; within a status, oldest first. `Reverse` flips the rank order.
         rows.sort_by_key(|r| (std::cmp::Reverse(r.status.rank()), r.since_ms));
-        TrayView { headline: Headline::AllQuiet, rows }
+        let headline = self.headline();
+        TrayView { headline, rows }
     }
 
     fn effects(&mut self) -> Vec<Effect> {
@@ -73,7 +80,51 @@ impl Core {
             self.last_view = Some(view.clone());
             out.push(Effect::Tray(view));
         }
+        let wake = self.next_wake();
+        if wake.is_some() && wake != self.last_wake {
+            out.push(Effect::WakeAt(wake.unwrap_or_default()));
+        }
+        self.last_wake = wake;
         out
+    }
+
+    /// Earliest time something changes without a new message.
+    fn next_wake(&self) -> Option<u64> {
+        self.sessions
+            .iter()
+            .filter(|(k, s)| expires(k, s))
+            .map(|(_, s)| s.last_seen_ms + WORKING_TTL_MS + 1)
+            .min()
+    }
+
+    fn headline(&self) -> Headline {
+        // Acknowledged (dismissed) sessions don't drive the headline.
+        let live: Vec<&Session> = self.sessions.values().filter(|s| !s.acknowledged).collect();
+        let named = |s: &&Session| s.name.clone();
+        if let Some(b) = live.iter().filter(|s| s.status == Status::Blocked).min_by_key(|s| s.since_ms) {
+            return Headline::NeedsYou { name: named(b) };
+        }
+        if let Some(d) = live.iter().filter(|s| s.status == Status::Done).max_by_key(|s| s.since_ms) {
+            return Headline::YourMove { name: named(d) };
+        }
+        match live.iter().filter(|s| s.status == Status::Working).count() {
+            0 => Headline::AllQuiet,
+            count => Headline::AllWorking { count },
+        }
+    }
+
+    /// "I've seen it": done sessions go, waiting ones are acknowledged, working ones stay.
+    fn dismiss_all(&mut self) {
+        self.sessions.retain(|_, s| s.status != Status::Done);
+        for s in self.sessions.values_mut() {
+            if s.status == Status::Blocked {
+                s.acknowledged = true;
+            }
+        }
+    }
+
+    fn expire(&mut self, now: u64) {
+        self.sessions.retain(|k, s| !(expires(k, s) && now.saturating_sub(s.last_seen_ms) > WORKING_TTL_MS));
     }
 
     fn on_hook(&mut self, ev: HookEvent, now: u64) {
@@ -148,4 +199,10 @@ impl Core {
             }
         }
     }
+}
+
+/// Only Claude sessions in Working can expire: hooks may die without a final
+/// event. Done/Blocked wait for the user; Herdr reports its own state.
+fn expires(key: &SessionKey, s: &Session) -> bool {
+    key.source == Source::Claude && s.status == Status::Working
 }
