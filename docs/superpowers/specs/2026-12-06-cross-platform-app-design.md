@@ -1,6 +1,6 @@
 # AI Traffic Lights — cross-platform app design
 
-Status: draft for approval · 2026-12-06 · placeholder product name "AI Traffic Lights" (final name TBD, must not contain "Claude")
+Status: approved · 2026-12-06 · placeholder product name "AI Traffic Lights" (final name TBD, must not contain "Claude")
 
 ## 1. Intent
 
