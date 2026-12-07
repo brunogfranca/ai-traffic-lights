@@ -8,6 +8,7 @@ mod controller;
 mod defaults;
 mod engine;
 mod hook_mode;
+mod hooks;
 mod light;
 mod popover;
 mod settings;
@@ -76,6 +77,18 @@ fn set_settings(ctl: tauri::State<'_, AppController>, settings: settings::Settin
     ctl.lock().map_err(|e| e.to_string())?.apply(settings).map_err(|e| e.to_string())
 }
 
+/// Hook rows for the Sources pane and the wizard.
+#[tauri::command]
+fn hook_rows(ctl: tauri::State<'_, AppController>) -> Vec<hooks::HookRow> {
+    let selected = ctl.lock().map(|c| c.current().sources.wsl_distros.clone()).unwrap_or_default();
+    hooks::rows(&hooks::real_env(), &selected, &hooks::running_distros())
+}
+
+#[tauri::command]
+fn hook_action(id: String, action: String) -> hooks::HookRow {
+    hooks::act(&hooks::real_env(), &id, hooks::parse_action(&action), &hooks::running_distros())
+}
+
 /// Lets the exit handler turn the light off.
 struct ShutdownLight(Mutex<Sender<Option<[u8; 3]>>>);
 
@@ -115,7 +128,9 @@ fn main() {
             popover::resize,
             popover::os_style,
             get_settings,
-            set_settings
+            set_settings,
+            hook_rows,
+            hook_action
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
