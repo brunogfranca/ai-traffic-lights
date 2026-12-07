@@ -102,13 +102,13 @@ The working TTL is kept from the prototype (builder may tune). **It applies only
 
 **Light behaviour (owner decision: configurable per state).** Base colours: needs you red `[255,0,0]`, done green `[0,255,0]`, working yellow `[255,180,0]`.
 
-Two global levels: **max** (default 100%) and **min** (default 15%). Each state has one mode:
+Two user settings: **Max brightness** (default 100%) and **Dimmed brightness** (default 15%). The blink always goes between max brightness and a fixed 15% (owner decision); dimmed brightness only sets the settled level. Each state has one mode:
 
 | Mode | What the light does when this state takes over |
 |---|---|
-| Blink, then dim | blinks max ↔ min 3 times (0.4 s per step, ~2 s), then holds at min |
-| Blink, then off | blinks max ↔ min 3 times, then gives the light up |
-| Dim | holds at min, no blink |
+| Blink, then dim | blinks max ↔ 15% 3 times (0.4 s per step, ~2 s), then holds at dimmed brightness |
+| Blink, then off | blinks max ↔ 15% 3 times, then gives the light up |
+| Dim | holds at dimmed brightness, no blink |
 | Off | never lights for this state |
 
 Defaults: needs you = *Blink, then dim*; done = *Blink, then dim*; working = *Dim*.
@@ -117,7 +117,6 @@ Rules:
 - **Blink announces the newest change; the settled light shows the most urgent state (owner decision).** When a session *enters* a state whose mode blinks, the light blinks that state's colour, even if a more urgent state exists. When the blink ends, the light settles on the most urgent state across all sessions, at that state's settled level. Example: S1 and S2 working (dim yellow) → S1 needs you (blink red, settle dim red) → S2 done (blink green, then back to dim red, because S1 is still waiting).
 - A state set to *Off*, or with mode *Blink, then off*, does not hold the settled light; the next most urgent state does (e.g. done set to *Blink, then off* with only working left: blink green, then dim yellow). Acknowledged ("dismissed") needs-you sessions do not hold it either. Only if no state holds it does the light turn off. (My call.)
 - A blink is triggered per session transition: a different session entering the same state blinks again (so a second finished session is not missed); the same session re-sending its current state does not. (My call.)
-- The blink's low step uses the configured **min** level. The owner's example said 15%, which is the default min; using min keeps blink and settled brightness consistent if min is changed. (Flagged for owner confirmation.)
 - A newer blink-triggering transition cancels an in-progress blink immediately and starts its own.
 - These settings affect only the light. The tray icon and popover always show every state.
 
@@ -189,7 +188,7 @@ Transport per host (decision: *builder's call on exact framing*, newline-delimit
 
 - Clicking the icon: *Show sessions* / *Dismiss all*
 - Sources: Herdr on/off; Claude Code locations (per OS / per WSL distro) with Install / Repair / Remove hooks
-- Light: per state (needs you, done, working) a mode — Blink then dim / Blink then off / Dim / Off; max and min brightness sliders (defaults 100% / 15%); test button; connection status
+- Light: per state (needs you, done, working) a mode — Blink then dim / Blink then off / Dim / Off; **Max brightness** and **Dimmed brightness** sliders (defaults 100% / 15%); test button; connection status
 - Start at login
 - Updates: check automatically (on), check now
 - About / version
@@ -225,7 +224,6 @@ Repo: the Tauri app goes in this repo; the current Python prototype moves to `le
 - Working TTL kept for hook-based sources only (crash cleanup); Herdr state is authoritative.
 - A state that is off, or set to *Blink, then off*, and dismissed needs-you sessions, don't hold the settled light; the next most urgent state does.
 - Blink triggers per session transition, so a second session entering the same state blinks again.
-- Blink low step = configured min level (default 15%).
 - Release target repo kept as one setting, so moving to a separate public releases repo is trivial if the source goes private.
 - Permanent internal identifier `aitl` / `io.github.brunogfranca.aitl`, independent of the final product name.
 - The app attaches to WSL distros only when they are already running; it never starts one.
