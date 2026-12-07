@@ -4,12 +4,12 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod controller;
 mod defaults;
 mod engine;
 mod hook_mode;
 mod light;
 mod popover;
-#[allow(dead_code)] // wired in Task 2
 mod settings;
 mod tray;
 
@@ -25,6 +25,55 @@ use tauri::{AppHandle, Manager, RunEvent};
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// The real targets of a settings change.
+struct AppTargets {
+    tx: Sender<Input>,
+    app: AppHandle,
+    left: Arc<Mutex<settings::LeftClick>>,
+}
+
+impl AppTargets {
+    fn hub(&self, f: impl FnOnce(&aitl_sources::hub::Hub)) {
+        if let Ok(h) = self.app.state::<Mutex<Option<aitl_sources::hub::Hub>>>().lock() {
+            if let Some(hub) = h.as_ref() {
+                f(hub);
+            }
+        }
+    }
+}
+
+impl controller::Targets for AppTargets {
+    fn core(&mut self, c: Config) {
+        let _ = self.tx.send(Input::Core(aitl_core::Message::SetConfig(c)));
+    }
+    fn herdr(&mut self, on: bool) {
+        self.hub(|h| h.set_herdr_enabled(on));
+    }
+    fn herdr_app(&mut self, on: bool, m: aitl_sources::hub::Machines) {
+        self.hub(|h| h.set_herdr_app(on, m));
+    }
+    fn wsl(&mut self, distros: Vec<String>) {
+        self.hub(|h| h.set_wsl_distros(distros));
+    }
+    fn left_click(&mut self, l: settings::LeftClick) {
+        if let Ok(mut left) = self.left.lock() {
+            *left = l;
+        }
+    }
+}
+
+type AppController = Mutex<controller::Controller<AppTargets>>;
+
+#[tauri::command]
+fn get_settings(ctl: tauri::State<'_, AppController>) -> Result<settings::Settings, String> {
+    ctl.lock().map(|c| c.current().clone()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_settings(ctl: tauri::State<'_, AppController>, settings: settings::Settings) -> Result<(), String> {
+    ctl.lock().map_err(|e| e.to_string())?.apply(settings).map_err(|e| e.to_string())
 }
 
 /// Lets the exit handler turn the light off.
@@ -60,7 +109,14 @@ fn main() {
     let builder = builder.plugin(tauri_nspanel::init());
 
     let app = builder
-        .invoke_handler(tauri::generate_handler![popover::dismiss_all, popover::current_view, popover::resize, popover::os_style])
+        .invoke_handler(tauri::generate_handler![
+            popover::dismiss_all,
+            popover::current_view,
+            popover::resize,
+            popover::os_style,
+            get_settings,
+            set_settings
+        ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory); // no Dock icon
@@ -83,11 +139,25 @@ fn main() {
             });
             popover::setup_popover(&handle)?;
 
-            let icon = tray::build_tray(&handle, tx.clone(), popover::toggle, |app| popover::toggle(app, None))?;
+            // Settings: saved file, or detected defaults on first run.
+            let path = app.path().app_config_dir()?.join("settings.json");
+            let (current, _outcome) = settings::load(&path, &defaults::detect());
+            let sources = settings::to_sources(&current);
+            let config = settings::to_core(&current);
+            let left = Arc::new(Mutex::new(current.left_click));
 
-            // Sources → engine. Until the wizard (Plan 4b), detected defaults.
-            let sources = defaults::detect();
-            let config = Config { herdr_enabled: sources.herdr_enabled, herdr_app_enabled: sources.herdr_app_enabled, ..Config::default() };
+            // Left click: show the popover or dismiss, per the setting.
+            let (left_for_tray, tx_for_tray) = (left.clone(), tx.clone());
+            let on_left_click = move |app: &AppHandle, rect: Option<tauri::Rect>| {
+                match left_for_tray.lock().map(|l| *l).unwrap_or(settings::LeftClick::ShowSessions) {
+                    settings::LeftClick::ShowSessions => popover::toggle(app, rect),
+                    settings::LeftClick::DismissAll => {
+                        let _ = tx_for_tray.send(Input::Core(aitl_core::Message::DismissAll));
+                    }
+                }
+            };
+            let icon = tray::build_tray(&handle, tx.clone(), on_left_click, |app| popover::toggle(app, None))?;
+            app.manage(Mutex::new(controller::Controller::new(current, AppTargets { tx: tx.clone(), app: handle.clone(), left }, path)));
             let (msg_tx, msg_rx) = mpsc::channel();
             let hub = aitl_sources::hub::start(sources, msg_tx)?;
             app.manage(Mutex::new(Some(hub)));

@@ -109,3 +109,15 @@ fn enabling_herdr_applies_to_new_hook_events_only() {
         "new hook from a Herdr pane is dropped"
     );
 }
+
+#[test]
+fn changing_max_brightness_mid_blink_uses_new_level() {
+    let mut c = Core::new(Config::default());
+    c.update(hook("s1", "a", Status::Done, None), 0);
+    let lower = Config { light: LightConfig { max_pct: 60, ..LightConfig::default() }, ..Config::default() };
+    // The running blink's current (bright) frame switches to the new max at once: 255 * 0.6 = 153.
+    let light = |fx: Vec<Effect>| fx.into_iter().find_map(|e| match e { Effect::Light(l) => l, _ => None });
+    assert_eq!(light(c.update(Message::SetConfig(lower), 100)), Some([0, 153, 0]));
+    assert_eq!(light(c.update(Message::Tick, 400)), Some([0, 38, 0]), "the low step stays at 15%");
+    assert_eq!(light(c.update(Message::Tick, 800)), Some([0, 153, 0]), "later bright steps use the new max");
+}
