@@ -25,6 +25,9 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
+/// Lets the exit handler turn the light off.
+struct ShutdownLight(Mutex<Sender<Option<[u8; 3]>>>);
+
 /// The engine's real outputs.
 struct AppSinks {
     light: Sender<Option<[u8; 3]>>,
@@ -74,6 +77,7 @@ fn main() {
                 last: Mutex::new(None),
                 light: light_status,
                 hidden_at: AtomicU64::new(0),
+                tray_rect: Mutex::new(None),
             });
             popover::setup_popover(&handle)?;
 
@@ -94,6 +98,7 @@ fn main() {
                 }
             });
 
+            app.manage(ShutdownLight(Mutex::new(light_tx.clone())));
             let sinks = AppSinks { light: light_tx, tray: tray::TraySink { icon, state: tray::TrayState::default() }, app: handle };
             std::thread::spawn(move || run_engine(config, rx, sinks, now_ms));
             Ok(())
@@ -101,12 +106,19 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("build AI Traffic Lights");
 
-    app.run(|_app, event| {
+    app.run(|app, event| match event {
         // A tray app keeps running with its popover hidden; only "Quit" exits.
-        if let RunEvent::ExitRequested { api, code, .. } = event {
-            if code.is_none() {
-                api.prevent_exit();
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        // Quitting: stop the sources (WSL relays included) and turn the light off.
+        RunEvent::Exit => {
+            if let Some(hub) = app.state::<Mutex<Option<aitl_sources::hub::Hub>>>().lock().ok().and_then(|mut h| h.take()) {
+                hub.stop();
             }
+            if let Ok(tx) = app.state::<ShutdownLight>().0.lock() {
+                let _ = tx.send(None);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300)); // let the light thread write "off"
         }
+        _ => {}
     });
 }

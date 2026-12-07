@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, Rect, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Rect, State, WebviewWindow};
 use tauri_plugin_positioner::{Position, WindowExt};
 
 /// After a blur-hide, ignore tray clicks for this long (the click that caused
@@ -27,6 +27,9 @@ pub struct PopoverState {
     pub last: Mutex<Option<Value>>,
     pub light: Arc<Mutex<LightStatus>>,
     pub hidden_at: AtomicU64,
+    /// The tray icon's last click rect, so "Show sessions" from the menu can place the
+    /// popover below the icon on macOS too.
+    pub tray_rect: Mutex<Option<Rect>>,
 }
 
 /// What the page renders: the view plus the light's status.
@@ -61,6 +64,12 @@ pub fn current_view(state: State<'_, PopoverState>) -> Option<Value> {
 #[tauri::command]
 pub fn resize(window: WebviewWindow, height: f64) {
     let _ = window.set_size(tauri::LogicalSize::new(320.0, height.clamp(60.0, 600.0)));
+    // Growing while open above a bottom taskbar would push the bottom off screen:
+    // re-anchor. (On macOS the popover hangs below the menu bar, so growing down is fine.)
+    #[cfg(not(target_os = "macos"))]
+    if window.is_visible().unwrap_or(false) {
+        let _ = window.move_window_constrained(Position::TrayCenter);
+    }
 }
 
 /// "mac", "win" (Windows 11, Mica) or "win10" (solid background).
@@ -77,11 +86,16 @@ pub fn os_style() -> &'static str {
 
 #[cfg(windows)]
 fn windows_11() -> bool {
-    // Windows 11 reports build 22000 or later.
-    let out = std::process::Command::new("cmd").args(["/c", "ver"]).output();
-    out.ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).split('.').nth(2).and_then(|b| b.trim_end_matches(']').trim().parse::<u32>().ok()))
-        .is_some_and(|build| build >= 22000)
+    use std::os::windows::process::CommandExt;
+    use std::sync::OnceLock;
+    // Asked once, without a console window. Windows 11 reports build 22000 or later.
+    static IS_11: OnceLock<bool> = OnceLock::new();
+    *IS_11.get_or_init(|| {
+        let out = std::process::Command::new("cmd").args(["/c", "ver"]).creation_flags(0x0800_0000).output();
+        out.ok()
+            .and_then(|o| String::from_utf8_lossy(&o.stdout).split('.').nth(2).and_then(|b| b.trim_end_matches(']').trim().parse::<u32>().ok()))
+            .is_some_and(|build| build >= 22000)
+    })
 }
 
 #[cfg(not(windows))]
@@ -163,18 +177,22 @@ pub fn setup_popover(app: &AppHandle) -> tauri::Result<()> {
     apply_material(&w);
     #[cfg(target_os = "macos")]
     make_panel(&w);
+    let w2 = w.clone();
     #[cfg(not(target_os = "macos"))]
-    {
-        let (w2, app2) = (w.clone(), app.clone());
-        w.on_window_event(move |e| {
-            if let WindowEvent::Focused(false) = e {
-                if w2.is_visible().unwrap_or(false) {
-                    let _ = w2.hide();
-                    app2.state::<PopoverState>().hidden_at.store(now_ms(), Ordering::SeqCst);
-                }
-            }
-        });
-    }
+    let app2 = app.clone();
+    w.on_window_event(move |e| match e {
+        // Alt+F4 / close: hide instead, so the popover keeps working.
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let _ = w2.hide();
+        }
+        #[cfg(not(target_os = "macos"))]
+        tauri::WindowEvent::Focused(false) if w2.is_visible().unwrap_or(false) => {
+            let _ = w2.hide();
+            app2.state::<PopoverState>().hidden_at.store(now_ms(), Ordering::SeqCst);
+        }
+        _ => {}
+    });
     Ok(())
 }
 
@@ -182,6 +200,16 @@ pub fn setup_popover(app: &AppHandle) -> tauri::Result<()> {
 pub fn toggle(app: &AppHandle, click_rect: Option<Rect>) {
     let Some(w) = app.get_webview_window(LABEL) else { return };
     let state = app.state::<PopoverState>();
+    // A tray click carries the icon's rect; the menu's "Show sessions" reuses the last one.
+    let click_rect = match click_rect {
+        Some(r) => {
+            if let Ok(mut last) = state.tray_rect.lock() {
+                *last = Some(r);
+            }
+            Some(r)
+        }
+        None => state.tray_rect.lock().ok().and_then(|l| *l),
+    };
     #[cfg(target_os = "macos")]
     {
         use tauri_nspanel::ManagerExt;

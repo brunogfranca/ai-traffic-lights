@@ -5,6 +5,9 @@ use std::time::{Duration, Instant};
 
 /// How often to retry opening the light when it isn't connected.
 const REOPEN_EVERY: Duration = Duration::from_secs(1);
+/// How often to rewrite the current colour while connected: on Windows a
+/// replugged light is only noticed when something is written.
+const REWRITE_EVERY: Duration = Duration::from_secs(1);
 /// How often to check whether the Luxafor desktop app is running.
 const APP_CHECK_EVERY: Duration = Duration::from_secs(10);
 
@@ -39,6 +42,7 @@ pub struct Luxafor<O: HidOpener> {
     /// The colour the light should show (`None` until first asked); replayed after a reconnect.
     latest: Option<Option<[u8; 3]>>,
     last_open_try: Option<Instant>,
+    last_write: Option<Instant>,
     last_app_check: Option<Instant>,
     app_running: bool,
     clock: Box<dyn Fn() -> Instant + Send>,
@@ -47,7 +51,7 @@ pub struct Luxafor<O: HidOpener> {
 
 impl<O: HidOpener> Luxafor<O> {
     pub fn new(opener: O, clock: Box<dyn Fn() -> Instant + Send>, luxafor_app_running: Box<dyn Fn() -> bool + Send>) -> Self {
-        Luxafor { opener, device: None, latest: None, last_open_try: None, last_app_check: None, app_running: false, clock, luxafor_app_running }
+        Luxafor { opener, device: None, latest: None, last_open_try: None, last_write: None, last_app_check: None, app_running: false, clock, luxafor_app_running }
     }
 
     /// Shows `rgb` (None = off) now if connected; otherwise as soon as it reconnects.
@@ -58,6 +62,7 @@ impl<O: HidOpener> Luxafor<O> {
 
     fn write_latest(&mut self) {
         let Some(rgb) = self.latest else { return };
+        self.last_write = Some((self.clock)());
         if let Some(dev) = self.device.as_mut() {
             if dev.write(&report(rgb)).is_err() {
                 self.device = None; // unplugged: reopen in `poll`
@@ -75,6 +80,9 @@ impl<O: HidOpener> Luxafor<O> {
                 self.device = Some(dev);
                 self.write_latest();
             }
+        }
+        if self.device.is_some() && self.last_write.is_some_and(|t| now.duration_since(t) >= REWRITE_EVERY) {
+            self.write_latest(); // a dead handle shows up here, then reopens next poll
         }
         if self.last_app_check.is_none_or(|t| now.duration_since(t) >= APP_CHECK_EVERY) {
             self.last_app_check = Some(now);
@@ -188,6 +196,21 @@ mod tests {
         assert_eq!(st.lock().unwrap().opens, 1);
         lux.poll();
         assert_eq!(st.lock().unwrap().opens, 2);
+    }
+
+    #[test]
+    fn settled_colour_is_rewritten_so_a_silent_replug_recovers() {
+        let (mut lux, st, now, _) = rig(true);
+        lux.poll();
+        lux.set(Some([0, 38, 0]));
+        // Replugged while settled: the old handle is dead but nothing has written to it yet.
+        st.lock().unwrap().fail_next_write = true;
+        advance(&now, 1_000);
+        lux.poll(); // periodic rewrite finds the dead handle
+        advance(&now, 1_000);
+        lux.poll(); // reopens and replays the colour
+        assert_eq!(colours(&st).last(), Some(&[0, 38, 0]));
+        assert!(colours(&st).len() >= 2, "rewritten after the replug: {:?}", colours(&st));
     }
 
     #[test]
