@@ -11,7 +11,10 @@ struct Rig {
 
 impl Rig {
     fn new(config: Config) -> Rig {
-        Rig { core: Core::new(config), light: None }
+        Rig {
+            core: Core::new(config),
+            light: None,
+        }
     }
     fn send(&mut self, msg: Message, t: u64) -> Vec<Effect> {
         let fx = self.core.update(msg, t);
@@ -33,7 +36,13 @@ fn lights(fx: &[Effect]) -> usize {
 }
 
 fn with_done(mode: LightMode) -> Config {
-    Config { light: LightConfig { done: mode, ..LightConfig::default() }, ..Config::default() }
+    Config {
+        light: LightConfig {
+            done: mode,
+            ..LightConfig::default()
+        },
+        ..Config::default()
+    }
 }
 
 #[test]
@@ -85,7 +94,10 @@ fn same_session_same_status_does_not_reblink() {
     let mut r = Rig::new(Config::default());
     r.send(hook("s1", "a", Status::Done, None), 0);
     r.at(2_000);
-    assert_eq!(lights(&r.send(hook("s1", "a", Status::Done, None), 3_000)), 0);
+    assert_eq!(
+        lights(&r.send(hook("s1", "a", Status::Done, None), 3_000)),
+        0
+    );
 }
 
 #[test]
@@ -135,7 +147,9 @@ fn dismiss_cancels_running_blink() {
 #[test]
 fn identical_hook_flood_emits_no_extra_light_effects() {
     let mut c = Core::new(Config::default());
-    let total: usize = (0..50).map(|t| lights(&c.update(hook("s1", "a", Status::Working, None), t))).sum();
+    let total: usize = (0..50)
+        .map(|t| lights(&c.update(hook("s1", "a", Status::Working, None), t)))
+        .sum();
     assert_eq!(total, 1);
 }
 

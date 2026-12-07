@@ -115,6 +115,17 @@ impl Default for LightConfig {
 }
 
 impl LightConfig {
+    /// Keeps brightness in range: max 1..=100, dimmed 0..=max.
+    pub fn clamped(self) -> LightConfig {
+        let max_pct = self.max_pct.clamp(1, 100);
+        let dimmed_pct = self.dimmed_pct.min(max_pct);
+        LightConfig {
+            max_pct,
+            dimmed_pct,
+            ..self
+        }
+    }
+
     /// The mode configured for a status.
     pub fn mode(&self, s: Status) -> LightMode {
         match s {

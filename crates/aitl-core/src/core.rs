@@ -44,7 +44,19 @@ pub struct Core {
 
 impl Core {
     pub fn new(config: Config) -> Core {
-        Core { config, sessions: HashMap::new(), herdr_panes: HashMap::new(), last_view: None, last_wake: None, blink: None, last_light: None }
+        let config = Config {
+            light: config.light.clamped(),
+            ..config
+        };
+        Core {
+            config,
+            sessions: HashMap::new(),
+            herdr_panes: HashMap::new(),
+            last_view: None,
+            last_wake: None,
+            blink: None,
+            last_light: None,
+        }
     }
 
     /// Applies one message at time `now_ms` and returns what the shell should do.
@@ -62,7 +74,14 @@ impl Core {
                 self.blink = None;
             }
             Message::Tick => self.expire(now_ms),
-            Message::SetConfig(_) => {}
+            // A running blink keeps its timeline; frames pick up the new settings.
+            // Herdr ownership applies to hook events from now on, not retroactively.
+            Message::SetConfig(c) => {
+                self.config = Config {
+                    light: c.light.clamped(),
+                    ..c
+                }
+            }
         }
         self.effects(now_ms)
     }
@@ -149,7 +168,10 @@ impl Core {
     /// Called when a session enters `status`: starts a blink if its mode blinks.
     fn announce(&mut self, status: Status, now: u64) {
         if blinks(self.config.light.mode(status)) {
-            self.blink = Some(Blink { base: status.base_rgb(), started_ms: now });
+            self.blink = Some(Blink {
+                base: status.base_rgb(),
+                started_ms: now,
+            });
         }
     }
 
@@ -157,10 +179,18 @@ impl Core {
         // Acknowledged (dismissed) sessions don't drive the headline.
         let live: Vec<&Session> = self.sessions.values().filter(|s| !s.acknowledged).collect();
         let named = |s: &&Session| s.name.clone();
-        if let Some(b) = live.iter().filter(|s| s.status == Status::Blocked).min_by_key(|s| s.since_ms) {
+        if let Some(b) = live
+            .iter()
+            .filter(|s| s.status == Status::Blocked)
+            .min_by_key(|s| s.since_ms)
+        {
             return Headline::NeedsYou { name: named(b) };
         }
-        if let Some(d) = live.iter().filter(|s| s.status == Status::Done).max_by_key(|s| s.since_ms) {
+        if let Some(d) = live
+            .iter()
+            .filter(|s| s.status == Status::Done)
+            .max_by_key(|s| s.since_ms)
+        {
             return Headline::YourMove { name: named(d) };
         }
         match live.iter().filter(|s| s.status == Status::Working).count() {
@@ -180,11 +210,15 @@ impl Core {
     }
 
     fn expire(&mut self, now: u64) {
-        self.sessions.retain(|k, s| !(expires(k, s) && now.saturating_sub(s.last_seen_ms) > WORKING_TTL_MS));
+        self.sessions
+            .retain(|k, s| !(expires(k, s) && now.saturating_sub(s.last_seen_ms) > WORKING_TTL_MS));
     }
 
     fn on_hook(&mut self, ev: HookEvent, now: u64) {
-        let key = SessionKey { source: Source::Claude, id: ev.session_id };
+        let key = SessionKey {
+            source: Source::Claude,
+            id: ev.session_id,
+        };
         let status = match ev.kind {
             HookKind::End => {
                 self.sessions.remove(&key);
@@ -195,7 +229,11 @@ impl Core {
         if self.owned_by_herdr(ev.herdr_pane.as_deref()) {
             return;
         }
-        let name = if ev.project.is_empty() { UNNAMED_CLAUDE.to_string() } else { ev.project };
+        let name = if ev.project.is_empty() {
+            UNNAMED_CLAUDE.to_string()
+        } else {
+            ev.project
+        };
         self.upsert(key, name, "claude".to_string(), status, now);
     }
 
@@ -204,11 +242,17 @@ impl Core {
     fn owned_by_herdr(&self, pane: Option<&str>) -> bool {
         let Some(pane) = pane else { return false };
         self.config.herdr_enabled
-            && self.herdr_panes.get(pane).is_some_and(|p| p.agent.is_some())
+            && self
+                .herdr_panes
+                .get(pane)
+                .is_some_and(|p| p.agent.is_some())
     }
 
     fn on_herdr_pane(&mut self, p: HerdrPane, now: u64) {
-        let key = SessionKey { source: Source::Herdr, id: p.pane_id.clone() };
+        let key = SessionKey {
+            source: Source::Herdr,
+            id: p.pane_id.clone(),
+        };
         let status = match (&p.agent, p.status) {
             (_, HerdrStatus::Unknown) => None,
             (None, _) | (_, HerdrStatus::Idle) => {
@@ -228,7 +272,8 @@ impl Core {
     fn on_herdr_snapshot(&mut self, panes: Vec<HerdrPane>, now: u64) {
         self.herdr_panes.clear();
         let present: Vec<String> = panes.iter().map(|p| p.pane_id.clone()).collect();
-        self.sessions.retain(|k, _| k.source != Source::Herdr || present.contains(&k.id));
+        self.sessions
+            .retain(|k, _| k.source != Source::Herdr || present.contains(&k.id));
         for p in panes {
             self.on_herdr_pane(p, now);
         }
@@ -251,7 +296,14 @@ impl Core {
                 s.name = name;
             }
             None => {
-                let s = Session { name, agent, status, since_ms: now, last_seen_ms: now, acknowledged: false };
+                let s = Session {
+                    name,
+                    agent,
+                    status,
+                    since_ms: now,
+                    last_seen_ms: now,
+                    acknowledged: false,
+                };
                 self.sessions.insert(key, s);
             }
         }

@@ -31,7 +31,11 @@ pub fn blink_frame(base: Rgb, cfg: &LightConfig, elapsed_ms: u64) -> Option<Rgb>
     if step >= BLINK_STEPS {
         return None;
     }
-    let pct = if step % 2 == 0 { cfg.max_pct } else { BLINK_LOW_PCT };
+    let pct = if step.is_multiple_of(2) {
+        cfg.max_pct
+    } else {
+        BLINK_LOW_PCT
+    };
     Some(scale(base, pct))
 }
 
@@ -58,7 +62,11 @@ mod tests {
 
     #[test]
     fn blink_low_is_fixed_15_even_when_dimmed_differs() {
-        let c = LightConfig { max_pct: 60, dimmed_pct: 40, ..LightConfig::default() };
+        let c = LightConfig {
+            max_pct: 60,
+            dimmed_pct: 40,
+            ..LightConfig::default()
+        };
         assert_eq!(blink_frame([255, 0, 0], &c, 0), Some([153, 0, 0]));
         assert_eq!(blink_frame([255, 0, 0], &c, 400), Some([38, 0, 0]));
     }
