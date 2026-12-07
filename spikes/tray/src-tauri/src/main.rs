@@ -1,7 +1,7 @@
 //! Throwaway spike: tray icon + native menu + "Show sessions" popover with
 //! platform materials. Logs every tray event to stdout.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -14,6 +14,11 @@ use tauri_plugin_positioner::{Position, WindowExt};
 /// After the popover hides on blur, ignore tray clicks for this long, so the
 /// click that caused the blur doesn't immediately reopen it.
 const REOPEN_GUARD_MS: u64 = 250;
+
+/// Bottom edge (physical px) of the tray icon from the last click; -1 if unknown.
+/// macOS: the positioner puts the window's top at the icon's top (covering it),
+/// so we move it just below the icon instead.
+static TRAY_BOTTOM: AtomicI64 = AtomicI64::new(-1);
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
@@ -97,6 +102,11 @@ fn toggle(w: &WebviewWindow, hidden_at: &AtomicU64) {
                 return;
             }
             println!("move_window_constrained -> {:?}", w.move_window_constrained(Position::TrayCenter));
+            let bottom = TRAY_BOTTOM.load(Ordering::SeqCst);
+            if let (true, Ok(pos)) = (bottom >= 0, w.outer_position()) {
+                let below = tauri::PhysicalPosition { x: pos.x, y: bottom as i32 };
+                println!("below icon -> {below:?}: {:?}", w.set_position(below));
+            }
             p.show_and_make_key();
             return;
         }
@@ -180,6 +190,12 @@ fn main() {
                 })
                 .on_tray_icon_event(move |tray, ev| {
                     tauri_plugin_positioner::on_tray_event(tray.app_handle(), &ev);
+                    if let TrayIconEvent::Click { rect, .. } = &ev {
+                        let sf = pop_click.scale_factor().unwrap_or(1.0);
+                        let p = rect.position.to_physical::<i32>(sf);
+                        let sz = rect.size.to_physical::<i32>(sf);
+                        TRAY_BOTTOM.store((p.y + sz.height) as i64, Ordering::SeqCst);
+                    }
                     println!("tray event: {ev:?}");
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
                         toggle(&pop_click, &ha_click);
