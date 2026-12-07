@@ -83,7 +83,10 @@ emit("info", f"herdr socket {HERDR_SOCK} exists={os.path.exists(HERDR_SOCK)}")
 subscribe_all()
 for cmd in sys.stdin:
     cmd = cmd.strip()
-    if cmd == "snapshot":
+    if cmd.startswith("ack "):
+        # Round trip on one clock: hook stamp (WSL) -> host -> back here (WSL).
+        emit("rtt", f"{(time.time_ns() - int(cmd[4:])) / 1e6:.1f} ms")
+    elif cmd == "snapshot":
         herdr_call("agent.list", {})
     elif cmd == "resubscribe":
         subscribe_all()

@@ -5,6 +5,7 @@
 use base64::Engine;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, thread};
 
@@ -29,10 +30,11 @@ fn main() {
             .stdout(Stdio::piped())
             .spawn()
             .expect("spawn wsl.exe");
-        let mut stdin = child.stdin.take().unwrap();
+        let stdin = Arc::new(Mutex::new(child.stdin.take().unwrap()));
+        let fwd = stdin.clone();
         thread::spawn(move || {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-                if writeln!(stdin, "{line}").is_err() { break; }
+                if writeln!(fwd.lock().unwrap(), "{line}").is_err() { break; }
             }
         });
         let mut lat: Vec<f64> = Vec::new();
@@ -40,6 +42,7 @@ fn main() {
             if let Some(rest) = line.strip_prefix("hook ") {
                 let ts = serde_json::from_str::<serde_json::Value>(rest).ok()
                     .and_then(|v| v["ts_ns"].as_i64()).unwrap_or(0) as i128;
+                let _ = writeln!(stdin.lock().unwrap(), "ack {ts}"); // echo for the one-clock RTT
                 let ms = (now_ns() - ts) as f64 / 1e6;
                 lat.push(ms);
                 let mut s = lat.clone();
