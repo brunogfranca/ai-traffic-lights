@@ -120,6 +120,16 @@ pub fn run_app_session_with(t: &mut dyn HerdrTransport, view: &Mutex<View>, out:
                 t.title = Some(title);
                 Some(address)
             }
+            Some(Incoming::Event(Event::Turn { address, turn })) => {
+                let t = terminals.entry(address.clone()).or_insert_with(|| blank(&address));
+                t.turn = Some(turn);
+                Some(address)
+            }
+            Some(Incoming::Event(Event::Seen { address, seen })) => {
+                let t = terminals.entry(address.clone()).or_insert_with(|| blank(&address));
+                t.seen = Some(seen);
+                Some(address)
+            }
             Some(Incoming::Event(Event::Gone(address))) => {
                 if let Some(t) = terminals.get_mut(&address) {
                     t.live = false;
@@ -141,5 +151,5 @@ pub fn run_app_session_with(t: &mut dyn HerdrTransport, view: &Mutex<View>, out:
 }
 
 fn blank(address: &str) -> Terminal {
-    Terminal { address: address.to_string(), title: None, cwd: None, live: true, app: None, state: None }
+    Terminal { address: address.to_string(), title: None, cwd: None, live: true, app: None, state: None, turn: None, seen: None }
 }

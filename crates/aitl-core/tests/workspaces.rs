@@ -72,3 +72,19 @@ fn both_managers_reporting_the_same_session_collapse_to_one_row() {
     c.update(hook("s1", Status::Working, vec![(Workspace::Herdr, "w5:p1"), (Workspace::HerdrApp, "t5")]), 10);
     assert_eq!(sources(&c), vec![Source::HerdrApp], "the Herdr app row is kept");
 }
+
+#[test]
+fn dismissed_workspace_done_stays_dismissed_across_snapshots() {
+    let mut c = Core::new(both_on());
+    c.update(Message::WorkspaceSnapshot(Workspace::HerdrApp, vec![app_pane("t5", HerdrStatus::Done)]), 0);
+    c.update(Message::Tick, 3_000);
+    c.update(Message::DismissAll, 4_000);
+    assert!(c.view().rows.is_empty(), "dismissed");
+    // A resync or reconnect repeats the same done terminal: it must not come back or blink.
+    let fx = c.update(Message::WorkspaceSnapshot(Workspace::HerdrApp, vec![app_pane("t5", HerdrStatus::Done)]), 600_000);
+    assert!(c.view().rows.is_empty(), "still dismissed after a snapshot");
+    assert!(!fx.iter().any(|e| matches!(e, Effect::Light(Some(_)))), "no blink: {fx:?}");
+    // Working again: the session is back.
+    c.update(Message::WorkspaceEvent(Workspace::HerdrApp, app_pane("t5", HerdrStatus::Working)), 700_000);
+    assert_eq!(c.view().rows.len(), 1);
+}

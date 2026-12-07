@@ -11,7 +11,7 @@ fn all() -> View {
 }
 
 fn term(address: &str, title: &str, app: Option<&str>, state: Option<&str>) -> Terminal {
-    Terminal { address: address.into(), title: Some(title.into()), cwd: Some("/home/u/dev/proj".into()), live: true, app: app.map(String::from), state: state.map(String::from) }
+    Terminal { address: address.into(), title: Some(title.into()), cwd: Some("/home/u/dev/proj".into()), live: true, app: app.map(String::from), state: state.map(String::from), turn: None, seen: None }
 }
 
 #[test]
@@ -109,4 +109,24 @@ fn qualify_maps_wsl_core_to_machine_name() {
     assert_eq!(qualify(&view, "c0re-win", "t5"), Some("t5".to_string()), "the app's own core");
     assert_eq!(qualify(&view, "c0re-wsl", "t5"), Some("wsl-ubuntu/t5".to_string()), "a machine it aggregates");
     assert_eq!(qualify(&view, "c0re-unknown", "t5"), None);
+}
+
+#[test]
+fn done_and_seen_in_herdr_has_no_session() {
+    let mut t = term("t5", "Proj", Some("claude-code"), Some("done"));
+    t.turn = Some(3);
+    t.seen = Some(3);
+    assert_eq!(to_pane(&t, &all()).map(|p| p.agent.is_some()), Some(false), "already seen in the Herdr app");
+    t.seen = Some(2);
+    assert_eq!(to_pane(&t, &all()).map(|p| (p.agent.is_some(), p.status)), Some((true, HerdrStatus::Done)), "finished, not seen yet");
+    let mut working = term("t5", "Proj", Some("claude-code"), Some("working"));
+    working.turn = Some(3);
+    working.seen = Some(3);
+    assert_eq!(to_pane(&working, &all()).map(|p| p.status), Some(HerdrStatus::Working), "seen only matters once done");
+}
+
+#[test]
+fn parses_turn_and_seen_events() {
+    assert_eq!(parse(&fx("event_turn_remote.json")), Some(Incoming::Event(Event::Turn { address: "macbook/t1c".into(), turn: 1 })));
+    assert_eq!(parse(&fx("event_labels_remote.json")), Some(Incoming::Event(Event::Seen { address: "macbook/t1c".into(), seen: 2 })));
 }

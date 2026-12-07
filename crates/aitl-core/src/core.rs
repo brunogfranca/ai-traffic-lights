@@ -97,6 +97,8 @@ impl Core {
         let mut rows: Vec<SessionRow> = self
             .sessions
             .iter()
+            // Dismissed "done" rows are kept only to stay dismissed; they aren't shown.
+            .filter(|(_, s)| !(s.status == Status::Done && s.acknowledged))
             .map(|(k, s)| SessionRow {
                 key: k.clone(),
                 name: s.name.clone(),
@@ -219,10 +221,13 @@ impl Core {
     }
 
     /// "I've seen it": done sessions go, waiting ones are acknowledged, working ones stay.
+    /// Done rows from workspace managers are kept as acknowledged (and hidden), so a
+    /// later snapshot repeating "done" doesn't bring them back; they return when the
+    /// session's status changes.
     fn dismiss_all(&mut self) {
-        self.sessions.retain(|_, s| s.status != Status::Done);
+        self.sessions.retain(|k, s| s.status != Status::Done || k.source != Source::Claude);
         for s in self.sessions.values_mut() {
-            if s.status == Status::Blocked {
+            if matches!(s.status, Status::Blocked | Status::Done) {
                 s.acknowledged = true;
             }
         }

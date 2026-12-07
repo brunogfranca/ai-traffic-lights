@@ -22,6 +22,10 @@ pub struct Terminal {
     pub app: Option<String>,
     /// `status.state`: idle, working, done, blocked, error (or clear).
     pub state: Option<String>,
+    /// Completed turns of the program in this terminal.
+    pub turn: Option<u64>,
+    /// The Herdr app's `herdr.seen` label: the turn the user last looked at.
+    pub seen: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +33,9 @@ pub enum Event {
     Created(Terminal),
     Status { address: String, app: Option<String>, state: String },
     Title { address: String, title: String },
+    Turn { address: String, turn: u64 },
+    /// The Herdr app recorded the user looking at this terminal up to turn `seen`.
+    Seen { address: String, seen: u64 },
     /// lost, finished or removed: the terminal no longer hosts a session.
     Gone(String),
     /// Facts we don't use (turn, labels, size, foreground, doc, …).
@@ -109,6 +116,14 @@ fn parse_event(p: &Value) -> Event {
             Event::Status { address, app: str_of(&st, "app"), state: str_of(&st, "state").unwrap_or_else(|| "clear".into()) }
         }
         (Some("title"), Some(address)) => Event::Title { address, title: str_of(&data, "title").unwrap_or_default() },
+        (Some("turn"), Some(address)) => match data.get("turn").and_then(Value::as_u64) {
+            Some(turn) => Event::Turn { address, turn },
+            None => Event::Other,
+        },
+        (Some("labels"), Some(address)) => match seen_of(&data) {
+            Some(seen) => Event::Seen { address, seen },
+            None => Event::Other,
+        },
         (Some("lost" | "finished" | "removed"), Some(address)) => Event::Gone(address),
         _ => Event::Other,
     }
@@ -116,6 +131,11 @@ fn parse_event(p: &Value) -> Event {
 
 fn str_of(v: &Value, k: &str) -> Option<String> {
     v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from)
+}
+
+/// `labels["herdr.seen"]` as a number (labels are strings).
+fn seen_of(v: &Value) -> Option<u64> {
+    v.pointer("/labels/herdr.seen").and_then(Value::as_str).and_then(|s| s.parse().ok())
 }
 
 fn terminal_from(t: &Value) -> Terminal {
@@ -127,6 +147,8 @@ fn terminal_from(t: &Value) -> Terminal {
         live: t.get("state").and_then(Value::as_str).unwrap_or("live") == "live",
         app: str_of(&status, "app"),
         state: str_of(&status, "state"),
+        turn: t.get("turn").and_then(Value::as_u64),
+        seen: seen_of(t),
     }
 }
 
@@ -168,7 +190,9 @@ pub fn to_pane(t: &Terminal, view: &View) -> Option<HerdrPane> {
         Some("done" | "error") => HerdrStatus::Done,
         _ => HerdrStatus::Idle,
     };
-    let has_session = t.live && t.app.is_some() && status != HerdrStatus::Idle;
+    // Owner decision: a finished session already seen in the Herdr app counts as dismissed.
+    let seen_done = status == HerdrStatus::Done && matches!((t.seen, t.turn), (Some(s), Some(n)) if s >= n);
+    let has_session = t.live && t.app.is_some() && status != HerdrStatus::Idle && !seen_done;
     let base = t
         .title
         .as_deref()

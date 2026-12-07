@@ -27,6 +27,8 @@ The owner's real setup is the **Herdr desktop app**, not the `herdr` CLI workspa
 - **Which terminals are sessions:** terminals with a `status.app` (Claude Code or any other agent reporting OSC 7501). Mapping: working → Working; blocked → Blocked ("Needs you"); done and error → Done; idle, clear or no status → no session (ends it); `state: finished` → ends it.
 - **Row names:** the terminal `title`, else the last folder of `cwd`, else the address. Remote machines get a prefix: "macbook · ajenda-mobile-app-test".
 - **Herdr CLI inside a Herdr app terminal:** the hook carries both `HERDR_PANE_ID` and `HC_TERMINAL_ID`; whichever enabled manager tracks it owns it.
+- **Seen in Herdr counts as dismissed (owner decision, 7 Dec 2026):** a `done` terminal whose `herdr.seen` label has reached its `turn` count has no session (the Herdr app keeps `done` indefinitely; on the owner's machines 13 of 15 finished terminals were already seen). An unseen finish stays green until it is looked at in Herdr or dismissed here.
+- **Dismissals stick for workspace managers:** "Dismiss all" keeps dismissed done rows from Herdr/Herdr app as hidden and acknowledged, so a resync or reconnect repeating `done` doesn't bring them back or blink; they return when the session's status changes.
 - **Out of scope here:** showing "why blocked" (`status.kind`: permission/question/auth) in the popover (Plan 4); per-machine filters beyond the two options.
 
 ## Risks
