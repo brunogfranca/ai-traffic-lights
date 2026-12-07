@@ -86,7 +86,7 @@ export function renderStep(id, state, env, lightStatus = "NotConnected") {
     }
     case "pin":
       return head("Keep the icon visible", "Windows hides new tray icons. To keep this one on the taskbar:") +
-        `<section class="card"><ol class="steps"><li>Open Settings → Personalization → Taskbar.</li><li>Open <b>Other system tray icons</b>.</li><li>Turn on <b>AI Traffic Lights</b>.</li></ol></section>` +
+        `<section class="card"><ol class="steps"><li><span>Open Settings → Personalization → Taskbar.</span></li><li><span>Open <b>Other system tray icons</b>.</span></li><li><span>Turn on <b>AI Traffic Lights</b>.</span></li></ol></section>` +
         `<p class="note">Or drag the dot from the ^ overflow onto the taskbar.</p>`;
     default:
       return `<div class="center"><span class="orb green xl"></span><h1 class="big">You're all set</h1>` +

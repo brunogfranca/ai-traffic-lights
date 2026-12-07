@@ -1,36 +1,63 @@
 // Settings glue: loads settings, renders the chosen pane, saves every change at once.
-import { renderGeneral, renderSources, renderLight, applyChange } from "./settings-view.js";
+import { renderGeneral, renderSources, renderLight, applyChange, lightPreview } from "./settings-view.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const pane = document.getElementById("pane");
 let settings = null;
 let current = "general";
+let version = "";
+let previewColour = null;
+let drawSeq = 0;
+
+invoke("os_style").then((s) => { if (s) document.documentElement.dataset.os = s; });
 
 async function draw() {
   if (!settings) return;
-  if (current === "general") pane.innerHTML = renderGeneral(settings, await invoke("get_version"));
-  if (current === "sources") pane.innerHTML = renderSources(settings, await invoke("hook_rows"), await invoke("wsl_distros"));
-  if (current === "light") pane.innerHTML = renderLight(settings, await invoke("light_status"));
+  const seq = ++drawSeq;
+  let html = "";
+  if (current === "general") html = renderGeneral(settings, version);
+  if (current === "sources") html = renderSources(settings, await invoke("hook_rows"), await invoke("wsl_distros"));
+  if (current === "light") {
+    const preview = lightPreview(await invoke("current_view"));
+    const status = await invoke("light_status");
+    if (seq !== drawSeq) return;
+    previewColour = preview.colour;
+    html = renderLight(settings, status, preview);
+  }
+  if (seq === drawSeq) pane.innerHTML = html; // a newer draw (another tab) wins
+}
+
+async function save(field, value) {
+  settings = applyChange(settings, field, value);
+  await invoke("set_settings", { settings });
 }
 
 pane.addEventListener("change", async (e) => {
   const field = e.target.dataset.field;
-  if (!field) return;
-  const value = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-  settings = applyChange(settings, field, value);
-  await invoke("set_settings", { settings });
-  if (current === "sources") draw(); // rows depend on the selected distros
+  if (!field || e.target.tagName === "BUTTON") return;
+  await save(field, e.target.value);
 });
 
 pane.addEventListener("input", (e) => {
-  if (e.target.type === "range") e.target.nextElementSibling.value = `${e.target.value}%`;
+  if (e.target.type !== "range") return;
+  const { min, max, value } = e.target;
+  e.target.style.setProperty("--p", `${Math.round(((value - min) / (max - min)) * 100)}%`);
+  e.target.previousElementSibling.querySelector("b").textContent = `${value}%`;
 });
 
 pane.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
-  if (!b) return;
-  if (b.dataset.hook) {
+  if (!b || b.disabled) return;
+  if (b.classList.contains("sw") && b.dataset.field) {
+    const on = b.getAttribute("aria-checked") !== "true";
+    b.setAttribute("aria-checked", on);
+    await save(b.dataset.field, on);
+    if (current === "sources") draw(); // rows depend on the selected distros
+  } else if (b.classList.contains("mode")) {
+    await save(b.dataset.field, b.dataset.value);
+    draw();
+  } else if (b.dataset.hook) {
     b.disabled = true;
     await invoke("hook_action", { id: b.dataset.hook, action: b.dataset.action });
     draw();
@@ -39,16 +66,25 @@ pane.addEventListener("click", async (e) => {
   }
 });
 
-for (const tab of document.querySelectorAll(".snav button")) {
+for (const tab of document.querySelectorAll(".tabs button")) {
   tab.addEventListener("click", () => {
-    for (const t of document.querySelectorAll(".snav button")) t.setAttribute("aria-selected", t === tab);
+    for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-selected", t === tab);
     current = tab.dataset.pane;
     draw();
   });
 }
 
+// The light preview follows what the light shows; redraw when it changes (not mid-drag).
+setInterval(async () => {
+  if (current !== "light" || document.hidden || document.activeElement?.type === "range") return;
+  const colour = lightPreview(await invoke("current_view")).colour;
+  if (colour !== previewColour) draw();
+}, 2000);
+
 async function reload() {
   settings = await invoke("get_settings");
+  version = await invoke("get_version");
+  document.getElementById("ver").textContent = `v${version}`;
   draw();
 }
 listen("settings-opened", reload);

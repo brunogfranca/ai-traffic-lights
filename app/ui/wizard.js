@@ -1,18 +1,27 @@
 // Wizard glue: walks the steps, then saves settings and installs hooks.
-import { initialState, steps, renderStep, setChoice, finish } from "./wizard-steps.js";
+import { initialState, steps, renderStep, setChoice, finish, glow, progress } from "./wizard-steps.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const stepEl = document.getElementById("step");
 const back = document.getElementById("back");
 const next = document.getElementById("next");
-let env = null, state = null, index = 0, done = false;
+let env = null, state = null, index = 0, done = false, drawSeq = 0;
 
-function draw() {
+invoke("os_style").then((s) => { if (s) document.documentElement.dataset.os = s; });
+
+async function draw() {
   const list = steps(env, state);
   index = Math.min(index, list.length - 1);
-  stepEl.innerHTML = renderStep(list[index], state, env);
-  document.getElementById("dots").innerHTML = list.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("");
+  const id = list[index];
+  const seq = ++drawSeq;
+  const light = id === "light" ? await invoke("light_status") : "NotConnected";
+  if (seq !== drawSeq) return; // a newer step was drawn meanwhile
+  stepEl.innerHTML = renderStep(id, state, env, light);
+  const p = progress(env, state, index);
+  document.getElementById("bar").style.width = `${p.pct}%`;
+  document.getElementById("count").textContent = p.label;
+  document.getElementById("wiz").dataset.glow = glow(id);
   back.style.visibility = index === 0 ? "hidden" : "visible";
   next.textContent = index === list.length - 1 ? "Finish" : "Next";
 }
@@ -31,11 +40,18 @@ async function complete(finishing) {
   }
 }
 
-stepEl.addEventListener("change", (e) => {
-  const key = e.target.dataset.choice;
-  if (key) { state = setChoice(state, key, e.target.checked); draw(); }
+stepEl.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled) return;
+  if (b.dataset.choice) {
+    state = setChoice(state, b.dataset.choice, b.getAttribute("aria-checked") !== "true");
+    draw();
+  } else if (b.dataset.copy) {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; } catch { b.textContent = "Select and copy"; }
+  } else if (b.id === "test-light") {
+    invoke("test_light");
+  }
 });
-stepEl.addEventListener("click", (e) => { if (e.target.id === "test-light") invoke("test_light"); });
 back.addEventListener("click", () => { index -= 1; draw(); });
 next.addEventListener("click", () => {
   if (index === steps(env, state).length - 1) complete(true);

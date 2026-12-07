@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Set up AI Traffic Lights</title>
-<link rel="stylesheet" href="settings.css">
-<link rel="stylesheet" href="wizard.css">
+<link rel="stylesheet" href="signal.css">
 </head>
 <body>
-<div class="wiz">
-  <div class="dots" id="dots" aria-hidden="true"></div>
+<div class="wiz" id="wiz" data-glow="red">
+  <div class="bar" aria-hidden="true" data-tauri-drag-region><i id="bar"></i></div>
   <main id="step" class="wstep"></main>
   <footer class="wnav">
-    <button type="button" class="sbtn" id="back">Back</button>
-    <button type="button" class="sbtn primary" id="next">Next</button>
+    <button type="button" class="btn" id="back">Back</button>
+    <span class="count" id="count"></span>
+    <button type="button" class="btn primary" id="next">Next</button>
   </footer>
 </div>
 <script type="module" src="wizard.js"></script>

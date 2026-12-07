@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Traffic Lights Settings</title>
-<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="signal.css">
 </head>
 <body>
-<div class="swin">
-  <nav class="snav" role="tablist" aria-label="Settings sections">
+<div class="win">
+  <header class="tabs" role="tablist" aria-label="Settings sections" data-tauri-drag-region>
     <button type="button" role="tab" data-pane="general" aria-selected="true">General</button>
     <button type="button" role="tab" data-pane="sources" aria-selected="false">Sources</button>
     <button type="button" role="tab" data-pane="light" aria-selected="false">Light</button>
-  </nav>
-  <main id="pane" class="spane" role="tabpanel"></main>
+    <span class="ver" id="ver" data-tauri-drag-region></span>
+  </header>
+  <main id="pane" class="pane" role="tabpanel"></main>
 </div>
 <script type="module" src="settings.js"></script>
 </body>
