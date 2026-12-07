@@ -147,36 +147,38 @@ mod mac_panel {
             window_did_resign_key(notification: &NSNotification) -> ()
         })
     }
-}
 
-/// macOS: a non-activating NSPanel is the only way to show over full-screen apps.
-#[cfg(target_os = "macos")]
-fn make_panel(w: &WebviewWindow) {
-    use mac_panel::{PopoverEvents, PopoverPanel};
-    use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt};
-    let Ok(panel) = w.to_panel::<PopoverPanel>() else { return };
-    panel.set_level(PanelLevel::Status.value());
-    let _ = panel.add_style_mask(StyleMask::empty().nonactivating_panel().into());
-    panel.set_collection_behavior(CollectionBehavior::new().full_screen_auxiliary().can_join_all_spaces().into());
-    let handler = PopoverEvents::new();
-    let app = w.app_handle().clone();
-    handler.window_did_resign_key(move |_| {
-        if let Ok(p) = app.get_webview_panel(LABEL) {
-            if p.is_visible() {
-                p.hide();
-                app.state::<PopoverState>().hidden_at.store(now_ms(), Ordering::SeqCst);
+    use super::{now_ms, PopoverState, LABEL};
+    use std::sync::atomic::Ordering;
+    use tauri::{Manager, WebviewWindow};
+
+    /// macOS: a non-activating NSPanel is the only way to show over full-screen apps.
+    pub fn make_panel(w: &WebviewWindow) {
+        use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt};
+        let Ok(panel) = w.to_panel::<PopoverPanel>() else { return };
+        panel.set_level(PanelLevel::Status.value());
+        let _ = panel.add_style_mask(StyleMask::empty().nonactivating_panel().into());
+        panel.set_collection_behavior(CollectionBehavior::new().full_screen_auxiliary().can_join_all_spaces().into());
+        let handler = PopoverEvents::new();
+        let app = w.app_handle().clone();
+        handler.window_did_resign_key(move |_| {
+            if let Ok(p) = app.get_webview_panel(LABEL) {
+                if p.is_visible() {
+                    p.hide();
+                    app.state::<PopoverState>().hidden_at.store(now_ms(), Ordering::SeqCst);
+                }
             }
-        }
-    });
-    panel.set_event_handler(Some(handler.as_ref()));
-    std::mem::forget(handler); // the delegate must live as long as the app
+        });
+        panel.set_event_handler(Some(handler.as_ref()));
+        std::mem::forget(handler); // the delegate must live as long as the app
+    }
 }
 
 pub fn setup_popover(app: &AppHandle) -> tauri::Result<()> {
     let w = app.get_webview_window(LABEL).ok_or(tauri::Error::WindowNotFound)?;
     apply_material(&w);
     #[cfg(target_os = "macos")]
-    make_panel(&w);
+    mac_panel::make_panel(&w);
     let w2 = w.clone();
     #[cfg(not(target_os = "macos"))]
     let app2 = app.clone();
