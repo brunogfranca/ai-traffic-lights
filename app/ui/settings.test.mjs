@@ -1,12 +1,13 @@
 // Run: node app/ui/settings.test.mjs
 import assert from "node:assert/strict";
-import { renderGeneral, renderSources, renderLight, applyChange } from "./settings-view.js";
+import { renderGeneral, renderSources, renderLight, applyChange, wavePoints, lightPreview } from "./settings-view.js";
 
 const base = () => ({
   version: 1, left_click: "ShowSessions", start_at_login: true, auto_update: true, wizard_done: true,
   sources: { herdr_app: true, herdr_app_machines: "All", herdr_cli: false, wsl_distros: ["Ubuntu"] },
   light: { max_pct: 100, dimmed_pct: 15, blocked: "BlinkThenDim", done: "BlinkThenDim", working: "Dim" },
 });
+const grey = lightPreview(null);
 
 const tests = {
   general_shows_left_click_choice() {
@@ -15,12 +16,14 @@ const tests = {
     assert.match(html, /Right-click always opens the menu/);
     assert.match(html, /Applies once installed/);
     assert.match(html, /Version 0\.1\.0/);
+    assert.match(html, />Behaviour<.*>Updates</s);
   },
   sources_shows_herdr_app_machines_note() {
     const html = renderSources(base(), [], []);
     assert.match(html, /All my Herdr machines/);
     assert.match(html, /This computer only/);
     assert.match(html, /Works only for sessions running in the Herdr app\./);
+    assert.match(html, />Herdr<.*>Claude Code hooks</s);
   },
   sources_rows_show_status_and_buttons() {
     const rows = [
@@ -31,24 +34,59 @@ const tests = {
       { id: "wsl:Bad", label: "WSL: Bad", status: { Error: "settings.json isn't valid JSON; fix it first" } },
     ];
     const html = renderSources(base(), rows, []);
-    assert.match(html, /Windows<small>Installed<\/small>.*data-hook="native" data-action="remove">Remove/s);
-    assert.match(html, /WSL: Ubuntu<small>Not installed<\/small>.*data-action="install">Install/s);
-    assert.match(html, /WSL: Debian<small>Needs repair<\/small>.*data-action="repair">Repair/s);
-    assert.match(html, /WSL: Old<small>Not running<\/small><\/div><\/div>/, "no button for a stopped distro");
-    assert.match(html, /isn&#39;t valid JSON/);
+    assert.match(html, /Windows<\/b><small><i class="sd green"><\/i>Installed<\/small>.*data-hook="native" data-action="remove">Remove/s);
+    assert.match(html, /WSL: Ubuntu<\/b><small><i class="sd grey"><\/i>Not installed<\/small>.*data-action="install">Install/s);
+    assert.match(html, /WSL: Debian<\/b><small><i class="sd amber"><\/i>Needs repair<\/small>.*data-action="repair">Repair/s);
+    assert.match(html, /WSL: Old<\/b><small><i class="sd grey"><\/i>Not running<\/small><\/div><\/div>/, "no button for a stopped distro");
+    assert.match(html, /<i class="sd red"><\/i>Error: settings\.json isn&#39;t valid JSON.*data-action="install">Retry/s);
+  },
+  sources_distros_strip_has_switches() {
+    const html = renderSources(base(), [], [{ name: "Ubuntu", running: true }, { name: "Debian", running: false }]);
+    assert.match(html, /WSL distros to watch/);
+    assert.match(html, /data-field="sources\.wsl_distros:Ubuntu"[^>]*aria-checked="true"/);
+    assert.match(html, /Debian<\/b><small>Not running/);
+  },
+  switches_are_role_switch() {
+    const html = renderSources(base(), [], []);
+    assert.match(html, /role="switch" data-field="sources\.herdr_app" aria-checked="true"/);
+    assert.match(html, /role="switch" data-field="sources\.herdr_cli" aria-checked="false"/);
+    const g = renderGeneral(base(), "0.1.0");
+    assert.match(g, /role="switch" data-field="start_at_login" aria-checked="true" disabled/);
   },
   light_disabled_without_device() {
-    const html = renderLight(base(), "NotConnected");
+    const html = renderLight(base(), "NotConnected", grey);
     assert.match(html, /No light connected\. Plug in a Luxafor to use it\./);
-    assert.ok((html.match(/ disabled/g) || []).length >= 5, "controls disabled");
+    assert.ok((html.match(/ disabled/g) || []).length >= 10, "controls disabled");
+    assert.match(html, /class="orb grey"/);
   },
   light_modes_and_sliders_reflect_settings() {
     const s = base(); s.light.done = "BlinkThenOff"; s.light.max_pct = 60;
-    const html = renderLight(s, "Connected");
-    assert.match(html, /data-field="light\.done".*<option value="BlinkThenOff" selected>Blink, then off/s);
+    const html = renderLight(s, "Connected", lightPreview({ view: { headline: { YourMove: { name: "x" } } } }));
+    assert.match(html, /data-field="light\.done" data-value="BlinkThenOff" aria-pressed="true"/);
+    assert.match(html, /data-field="light\.done" data-value="BlinkThenDim" aria-pressed="false"/);
     assert.match(html, /data-field="light\.max_pct" type="range" min="20" max="100" value="60"/);
     assert.match(html, /Blinks go from max brightness down to 15%, three times\./);
+    assert.match(html, /showing Done/);
     assert.ok(!html.includes(" disabled"));
+  },
+  light_also_controlled_warns() {
+    const html = renderLight(base(), "AlsoControlledByLuxaforApp", grey);
+    assert.match(html, /close it so the colours don&#39;t fight|close it so the colours don't fight/);
+  },
+  wave_points_follow_mode() {
+    const ys = (m) => wavePoints(m).split(" ").map((p) => Number(p.split(",")[1]));
+    assert.deepEqual([...new Set(ys("Off"))], [52]);
+    const dim = ys("BlinkThenDim");
+    assert.equal(dim.filter((y) => y === Math.max(...dim)).length, 3 + 2, "three drops to 15% plus the flat dim tail");
+    assert.equal(ys("BlinkThenOff").at(-1), 52);
+    assert.ok(ys("BlinkThenDim").at(-1) < 52);
+    assert.equal(new Set(ys("Dim")).size, 1);
+  },
+  preview_follows_headline() {
+    assert.deepEqual(lightPreview({ view: { headline: { NeedsYou: { name: "a" } } } }), { colour: "red", label: "Needs you" });
+    assert.deepEqual(lightPreview({ view: { headline: { AllWorking: { count: 2 } } } }), { colour: "amber", label: "Working" });
+    assert.deepEqual(lightPreview({ view: { headline: "AllQuiet" } }), { colour: "grey", label: "All quiet" });
+    assert.deepEqual(lightPreview(null), { colour: "grey", label: "All quiet" });
   },
   escapes_distro_names() {
     const html = renderSources(base(), [{ id: "wsl:<b>x", label: "WSL: <b>x", status: "NotInstalled" }], [{ name: "<b>x", running: true }]);

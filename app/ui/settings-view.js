@@ -1,4 +1,4 @@
-// Settings window rendering (pure; tested by settings.test.mjs).
+// Settings window rendering (pure; tested by settings.test.mjs). Styles: signal.css.
 // Every control carries data-field="<path>"; applyChange() turns a control
 // change into a new settings object, which settings.js saves at once.
 
@@ -8,79 +8,123 @@ export const esc = (s) =>
 const opt = (value, label, current) =>
   `<option value="${esc(value)}"${value === current ? " selected" : ""}>${esc(label)}</option>`;
 
-const toggle = (field, on, disabled = false) =>
-  `<input data-field="${esc(field)}" type="checkbox" class="tog"${on ? " checked" : ""}${disabled ? " disabled" : ""}>`;
+/** An on/off switch bound to a settings field. */
+const sw = (field, on, disabled = false) =>
+  `<button type="button" class="sw" role="switch" data-field="${esc(field)}" aria-checked="${on ? "true" : "false"}"${disabled ? " disabled" : ""}><i></i></button>`;
 
 const row = (label, control, note = "") =>
-  `<div class="srow"><div>${label}${note ? `<small>${note}</small>` : ""}</div>${control}</div>`;
+  `<div class="row"><div><b>${label}</b>${note ? `<small>${note}</small>` : ""}</div>${control}</div>`;
+
+const card = (title, inner) => `<section class="card"><h3>${title}</h3>${inner}</section>`;
 
 export function renderGeneral(s, version) {
   return (
-    `<h2>General</h2>` +
-    row("Clicking the icon",
-      `<select data-field="left_click">${opt("ShowSessions", "Show sessions", s.left_click)}${opt("DismissAll", "Dismiss all", s.left_click)}</select>`,
-      "Right-click always opens the menu") +
-    row("Start at login", toggle("start_at_login", s.start_at_login, true), "Applies once installed") +
-    `<div class="sgroup">Updates</div>` +
-    row("Install updates automatically", toggle("auto_update", s.auto_update, true), "Applies once installed") +
-    row(`Version ${esc(version)}`, `<button type="button" class="sbtn" disabled>Check now</button>`)
+    `<section class="hero"><div class="appicon"><span class="orb green sm"></span></div>` +
+    `<div class="grow"><h2>AI Traffic Lights</h2><small>Version ${esc(version)}</small></div>` +
+    `<button type="button" class="btn" disabled>Check for updates</button></section>` +
+    `<div class="cols">` +
+    card("Behaviour",
+      row("Clicking the icon",
+        `<select data-field="left_click">${opt("ShowSessions", "Show sessions", s.left_click)}${opt("DismissAll", "Dismiss all", s.left_click)}</select>`,
+        "Right-click always opens the menu") +
+      row("Start at login", sw("start_at_login", s.start_at_login, true), "Applies once installed")) +
+    card("Updates",
+      row("Install updates automatically", sw("auto_update", s.auto_update, true), "Applies once installed") +
+      row("Release notes", `<button type="button" class="btn" disabled>View</button>`, `What changed in ${esc(version)}`)) +
+    `</div>`
   );
 }
 
 const STATUS = { Installed: "Installed", NotInstalled: "Not installed", NeedsRepair: "Needs repair", NotRunning: "Not running" };
-const BUTTON = { Installed: ["remove", "Remove"], NotInstalled: ["install", "Install"], NeedsRepair: ["repair", "Repair"] };
+const STATUS_DOT = { Installed: "green", NotInstalled: "grey", NeedsRepair: "amber", NotRunning: "grey" };
+const BUTTON = { Installed: ["remove", "Remove", ""], NotInstalled: ["install", "Install", " primary"], NeedsRepair: ["repair", "Repair", " primary"] };
 
 function hookRow(r) {
-  const text = typeof r.status === "string" ? STATUS[r.status] ?? r.status : `Error: ${r.status.Error}`;
-  const btn = typeof r.status === "string" ? BUTTON[r.status] : ["install", "Retry"];
+  const err = typeof r.status !== "string";
+  const text = err ? `Error: ${r.status.Error}` : STATUS[r.status] ?? r.status;
+  const dot = err ? "red" : STATUS_DOT[r.status] ?? "grey";
+  const btn = err ? ["install", "Retry", " primary"] : BUTTON[r.status];
   const control = btn
-    ? `<button type="button" class="sbtn" data-hook="${esc(r.id)}" data-action="${btn[0]}">${btn[1]}</button>`
+    ? `<button type="button" class="btn${btn[2]}" data-hook="${esc(r.id)}" data-action="${btn[0]}">${btn[1]}</button>`
     : "";
-  return `<div class="srow"><div>${esc(r.label)}<small>${esc(text)}</small></div>${control}</div>`;
+  return `<div class="row"><div><b>${esc(r.label)}</b><small><i class="sd ${dot}"></i>${esc(text)}</small></div>${control}</div>`;
 }
 
 export function renderSources(s, hookRows, distros) {
   const src = s.sources;
   const watch = distros.length
-    ? `<div class="sgroup">WSL distros to watch</div>` +
-      distros.map((d) => row(esc(d.name), toggle(`sources.wsl_distros:${d.name}`, src.wsl_distros.includes(d.name)),
-        d.running ? "" : "Not running")).join("")
+    ? `<section class="card"><h3>WSL distros to watch</h3><div class="chips">` +
+      distros.map((d) => `<div class="chip"><div><b>${esc(d.name)}</b><small>${d.running ? "Running" : "Not running"}</small></div>` +
+        `${sw(`sources.wsl_distros:${d.name}`, src.wsl_distros.includes(d.name))}</div>`).join("") +
+      `</div></section>`
     : "";
   return (
-    `<h2>Sources</h2>` +
-    row("Herdr app", toggle("sources.herdr_app", src.herdr_app)) +
-    row("Show Herdr sessions from",
-      `<select data-field="sources.herdr_app_machines"${src.herdr_app ? "" : " disabled"}>` +
-        `${opt("All", "All my Herdr machines", src.herdr_app_machines)}${opt("ThisComputer", "This computer only", src.herdr_app_machines)}</select>`,
-      "Works only for sessions running in the Herdr app. Sessions on other machines that aren't in the Herdr app aren't included.") +
-    row("Herdr (command-line workspace)", toggle("sources.herdr_cli", src.herdr_cli)) +
-    `<div class="sgroup">Claude Code hooks</div>` +
-    hookRows.map(hookRow).join("") +
-    watch
+    `<div class="cols">` +
+    card("Herdr",
+      row("Herdr app", sw("sources.herdr_app", src.herdr_app)) +
+      `<div class="row stack"><div><b>Show Herdr sessions from</b><small>Works only for sessions running in the Herdr app. Sessions on other machines that aren't in the Herdr app aren't included.</small></div>` +
+        `<select data-field="sources.herdr_app_machines"${src.herdr_app ? "" : " disabled"}>` +
+        `${opt("All", "All my Herdr machines", src.herdr_app_machines)}${opt("ThisComputer", "This computer only", src.herdr_app_machines)}</select></div>` +
+      row("Herdr (command-line workspace)", sw("sources.herdr_cli", src.herdr_cli))) +
+    card("Claude Code hooks", hookRows.length ? hookRows.map(hookRow).join("") : `<p class="note">Looking for Claude Code…</p>`) +
+    `</div>` + watch
   );
 }
 
 const MODES = [["BlinkThenDim", "Blink, then dim"], ["BlinkThenOff", "Blink, then off"], ["Dim", "Dim"], ["Off", "Off"]];
 const STATES = [["blocked", "Needs you", "red"], ["done", "Done", "green"], ["working", "Working", "amber"]];
 
-export function renderLight(s, lightStatus) {
+/** SVG polyline points (200×56 box) sketching what a light mode does over time. */
+export function wavePoints(mode) {
+  const y = (l) => +(52 - l * 46).toFixed(1);
+  const blink = (end) => {
+    const p = [];
+    for (let k = 0; k < 3; k++) { const x = k * 36; p.push([x, 1], [x + 18, 1], [x + 27, 0.15], [x + 36, 1]); }
+    return [...p, [108, 1], [118, end], [200, end]];
+  };
+  const pts = { BlinkThenDim: blink(0.15), BlinkThenOff: blink(0), Dim: [[0, 0.15], [200, 0.15]], Off: [[0, 0], [200, 0]] }[mode]
+    ?? [[0, 0], [200, 0]];
+  return pts.map(([x, l]) => `${x},${y(l)}`).join(" ");
+}
+
+/** What the light shows now, from the popover's last payload. */
+export function lightPreview(payload) {
+  const h = payload?.view?.headline;
+  if (h?.NeedsYou) return { colour: "red", label: "Needs you" };
+  if (h?.YourMove) return { colour: "green", label: "Done" };
+  if (h?.AllWorking) return { colour: "amber", label: "Working" };
+  return { colour: "grey", label: "All quiet" };
+}
+
+export function renderLight(s, lightStatus, preview) {
   const connected = lightStatus === "Connected" || lightStatus === "AlsoControlledByLuxaforApp";
   const dis = connected ? "" : " disabled";
-  const head = connected
-    ? row("Luxafor Flag", `<button type="button" class="sbtn" id="test-light">Test</button>`,
-        lightStatus === "Connected" ? "● Connected" : "The Luxafor app is also controlling your light; close it so the colours don't fight.")
-    : `<p class="note">No light connected. Plug in a Luxafor to use it.</p>`;
-  const slider = (field, label, min, max, value, note = "") =>
-    row(`<label>${label}</label>`,
-      `<span class="sl"><input data-field="${field}" type="range" min="${min}" max="${max}" value="${value}"${dis}><output>${value}%</output></span>`, note);
+  const colour = connected ? preview.colour : "grey";
+  const line = lightStatus === "Connected"
+    ? `Connected · showing ${esc(preview.label)}`
+    : connected
+      ? esc("The Luxafor app is also controlling your light; close it so the colours don't fight.")
+      : "No light connected. Plug in a Luxafor to use it.";
+  const slider = (field, label, min, max, value) =>
+    `<label class="slider"><span>${label}<b>${value}%</b></span>` +
+    `<input data-field="${field}" type="range" min="${min}" max="${max}" value="${value}" style="--p:${Math.round(((value - min) / (max - min)) * 100)}%"${dis}></label>`;
   return (
-    `<h2>Light</h2>` + head +
+    `<section class="hero glow-${colour}"><span class="orb ${colour}"></span>` +
+    `<div class="grow"><h2>Luxafor Flag</h2><small>${line}</small>` +
+    `<button type="button" class="btn" id="test-light"${dis}>Play test sequence</button></div>` +
+    `<div class="sliders">` +
     slider("light.max_pct", "Max brightness", 20, 100, s.light.max_pct) +
-    slider("light.dimmed_pct", "Dimmed brightness", 5, 60, s.light.dimmed_pct, "where the light settles") +
-    `<div class="sgroup">What each status does</div>` +
-    STATES.map(([key, label, colour]) =>
-      row(`<span class="dot ${colour}"></span>${label}`,
-        `<select data-field="light.${key}"${dis}>${MODES.map(([v, l]) => opt(v, l, s.light[key])).join("")}</select>`)).join("") +
+    slider("light.dimmed_pct", "Dimmed brightness", 5, 60, s.light.dimmed_pct) +
+    `</div></section>` +
+    `<div class="tri">` +
+    STATES.map(([key, label, c]) =>
+      `<section class="card st"><h3><i class="sd ${c}"></i>${label}</h3>` +
+      `<svg class="wave" viewBox="0 0 200 56" aria-hidden="true"><line x1="0" y1="52" x2="200" y2="52"></line>` +
+      `<polyline class="${c}" points="${wavePoints(s.light[key])}"></polyline></svg>` +
+      `<div class="modes">${MODES.map(([v, l]) =>
+        `<button type="button" class="mode" data-field="light.${key}" data-value="${v}" aria-pressed="${s.light[key] === v}"${dis}>${l}</button>`).join("")}</div>` +
+      `</section>`).join("") +
+    `</div>` +
     `<p class="note">Blinks go from max brightness down to 15%, three times. These settings change only the light, not the tray.</p>`
   );
 }
