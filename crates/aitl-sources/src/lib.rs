@@ -10,3 +10,5 @@ pub mod wsl;
 pub mod installer;
 
 pub mod hub;
+
+pub mod herdr_app;
