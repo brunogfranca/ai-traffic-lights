@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"reported": true, "status": {"app": "claude-code", "state": "idle"}, "status_ms": 1796623126962}, "seq": 790, "terminal": "macbook/t1c", "type": "status"}}

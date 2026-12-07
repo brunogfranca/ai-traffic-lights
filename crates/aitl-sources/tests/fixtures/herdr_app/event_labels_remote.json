@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"labels": {"herdr.seen": "2", "herdr.space": "sp00000000000000000000000000000000", "herdr.tab": "tb00000000000000000000000000000000", "where": "ai-traffic-lights / 1"}}, "seq": 806, "terminal": "macbook/t1c", "type": "labels"}}

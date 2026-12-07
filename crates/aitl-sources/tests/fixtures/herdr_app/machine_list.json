@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "id": 4, "result": {"machines": [{"host": "orgrimmar", "id": "c0re0000000000000000000000000ws1", "name": "wsl-ubuntu", "state": "connected"}, {"host": "mac", "id": "c0re0000000000000000000000000mac", "name": "macbook", "state": "connected"}]}}

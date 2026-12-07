@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"state": "done", "turn": 1}, "seq": 800, "terminal": "macbook/t1c", "type": "turn"}}

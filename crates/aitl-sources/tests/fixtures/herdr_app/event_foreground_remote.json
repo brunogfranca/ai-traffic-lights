@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"argv": ["claude"], "cwd": "/Users/user/deploy/pessoal/ai-traffic-lights", "name": "2.1.337", "pid": 71905}, "seq": 787, "terminal": "macbook/t1c", "type": "foreground"}}

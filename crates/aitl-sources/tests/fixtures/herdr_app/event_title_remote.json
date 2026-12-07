@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"title": "Herdr test"}, "seq": 803, "terminal": "macbook/t1c", "type": "title"}}

@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"reported": true, "status": {"app": "claude-code", "state": "working"}}, "seq": 708, "terminal": "t5", "type": "status"}}

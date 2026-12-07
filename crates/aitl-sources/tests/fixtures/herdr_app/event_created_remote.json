@@ -1,0 +1,1 @@
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"address": "macbook/t1c", "title": "", "cwd": "/Users/user/dev/mac-project", "state": "live", "status": null, "turn": 0, "reported": false}, "seq": 782, "terminal": "macbook/t1c", "type": "created"}}
