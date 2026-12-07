@@ -19,12 +19,24 @@ Crates: tauri 2.13.0 (features `tray-icon`, `image-png`, `macos-private-api`), t
 
 Window config that worked: `decorations: false`, `transparent: true`, `alwaysOnTop: true`, `skipTaskbar: true`, `resizable: false`, `visible: false`, 320×300. `tauri.conf.json` `macOSPrivateApi: true` requires the `macos-private-api` cargo feature or the build script fails ("features ... does not match the allowlist").
 
-## macOS 26
+## macOS 26 (owner-verified, 6 Dec 2026)
 
-Pending: owner runs the spike on the Mac (`cargo run` in `spikes/tray/src-tauri`) and checks: Liquid Glass (`apply_liquid_glass(&w, NSGlassEffectViewStyle::Regular, None, Some(18.0))`, falls back to `apply_vibrancy(Popover)`), no Dock icon (`ActivationPolicy::Accessory`), placement under the menu bar icon, appears over a full-screen app, doesn't steal focus, icon in light/dark menu bar. `tauri-nspanel` was not added yet; add it only if the full-screen or focus checks fail.
+| Check | Result |
+|---|---|
+| Menu bar icon, live colour updates, no Dock icon | Works (`app.set_activation_policy(ActivationPolicy::Accessory)`). |
+| Right-click menu, left-click opens popover | Works. |
+| Liquid Glass | `apply_liquid_glass(&w, NSGlassEffectViewStyle::Regular, None, Some(18.0))` → `Ok(())`; owner confirmed the glass. Spike-only polish issues seen: a dark square frame/shadow behind the rounded glass at the corners, window taller than its content, "Dismiss all" button unreadable in dark mode. |
+| Focus | The frontmost app keeps focus. |
+| Over a full-screen app | **Attempt 1 failed:** a plain window with `CanJoinAllSpaces | FullScreenAuxiliary` (behaviour 257) at `NSStatusWindowLevel` (25), set via `objc2-app-kit`, did not appear over a full-screen app. **Attempt 2 works:** convert it to a non-activating **NSPanel** with `tauri-nspanel` (git, branch `v2.1`, 2.1.1): `to_panel::<PopoverPanel>()`, `set_level(PanelLevel::Status)`, `add_style_mask(nonactivating_panel)`, `set_collection_behavior(full_screen_auxiliary + can_join_all_spaces)`, `show_and_make_key()`. |
+| Hide on outside click | Via the panel's `window_did_resign_key` event (`panel_event!`) → `hide()`. Clicking another app hides it. |
+| Placement | `move_window_constrained(Position::TrayCenter)` put the window's top at the icon's top, **covering the dot**. Fixed by moving it to the icon's bottom edge, taken from the `TrayIconEvent::Click` rect (physical px). Then clicking the dot closes the popover cleanly. |
+
+Not covered: clicking empty menu-bar space (not another app) may not hide the panel, because the panel doesn't resign key. If that matters, add a global mouse-down monitor in Plan 4.
 
 ## Consequences for Plan 4
 
-- Use `move_window_constrained(Position::TrayCenter)` on both OSes (the plugin flips per OS).
+- Placement: `move_window_constrained(Position::TrayCenter)` on Windows; on macOS, the same and then move the window to the tray icon's bottom edge (from the click rect).
+- macOS popover = non-activating NSPanel via `tauri-nspanel` (required for full-screen apps); hide on `window_did_resign_key`.
+- Real popover CSS: no square shadow behind the rounded glass (try `shadow: false` and let the glass draw the edge), size the window to its content, test dark mode.
 - Keep the blur-hide + 250 ms reopen guard.
 - Wizard step "pin the icon" is required on Windows 11.
