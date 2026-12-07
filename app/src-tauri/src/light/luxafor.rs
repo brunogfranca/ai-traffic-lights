@@ -121,7 +121,9 @@ mod tests {
         }
     }
 
-    fn rig(plugged: bool) -> (Luxafor<FakeOpener>, Arc<Mutex<State>>, Arc<Mutex<Instant>>, Arc<Mutex<bool>>) {
+    type Rig = (Luxafor<FakeOpener>, Arc<Mutex<State>>, Arc<Mutex<Instant>>, Arc<Mutex<bool>>);
+
+    fn rig(plugged: bool) -> Rig {
         let st = Arc::new(Mutex::new(State { plugged, ..State::default() }));
         let now = Arc::new(Mutex::new(Instant::now()));
         let app = Arc::new(Mutex::new(false));
