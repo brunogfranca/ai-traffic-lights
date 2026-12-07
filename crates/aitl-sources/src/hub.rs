@@ -60,7 +60,8 @@ pub fn start(cfg: SourcesConfig, out: Sender<Message>) -> std::io::Result<Hub> {
     #[cfg(windows)]
     {
         let (out, herdr, stop, wsl) = (out.clone(), herdr.clone(), stop.clone(), wsl.clone());
-        std::thread::spawn(move || crate::wsl::supervisor::supervise_wsl(wsl, herdr, out, stop));
+        let view = Arc::new(Mutex::new(crate::herdr_app::protocol::View { all_machines: true, ..Default::default() }));
+        std::thread::spawn(move || crate::wsl::supervisor::supervise_wsl(wsl, herdr, view, out, stop));
     }
     Ok(Hub { out, herdr, stop, wsl, listener })
 }

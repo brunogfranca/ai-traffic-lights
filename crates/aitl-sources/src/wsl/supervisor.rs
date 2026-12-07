@@ -37,9 +37,10 @@ mod windows_impl {
     use super::{herdr_distro, may_launch, plan};
     use crate::herdr::session::{run_session, SessionEnd};
     use crate::herdr::supervisor::backoff;
-    use crate::wire::decode;
+    use crate::herdr_app::protocol::{qualify, View};
+    use crate::wire::{decode, to_message};
     use crate::wsl::distros::list_running;
-    use crate::wsl::mux::{launcher_args, spawn_relay};
+    use crate::wsl::mux::{launcher_args, relay_core_id, spawn_relay};
     use aitl_core::{Message, Workspace};
     use std::collections::HashMap;
     use std::os::windows::process::CommandExt;
@@ -60,7 +61,9 @@ mod windows_impl {
 
     /// Every 30 s: list running distros and start/stop relays to match `selected`.
     /// `herdr` says whether Herdr sessions run (only in the first selected distro).
-    pub fn supervise_wsl(selected: Arc<Mutex<Vec<String>>>, herdr: Arc<AtomicBool>, out: Sender<Message>, stop: Arc<AtomicBool>) {
+    /// `view` is shared with the Herdr app source: each relay adds its distro's
+    /// core id to "this computer" and hook lines are matched to Herdr app terminals.
+    pub fn supervise_wsl(selected: Arc<Mutex<Vec<String>>>, herdr: Arc<AtomicBool>, view: Arc<Mutex<View>>, out: Sender<Message>, stop: Arc<AtomicBool>) {
         let mut active: HashMap<String, Relay> = HashMap::new();
         while !stop.load(Ordering::SeqCst) {
             // A relay thread that ended (its distro stopped) can be started again later.
@@ -79,9 +82,9 @@ mod windows_impl {
                 let (st, ex) = (relay.stop.clone(), relay.exited.clone());
                 let use_herdr = herdr_distro(&sel) == Some(d.as_str());
                 active.insert(d.clone(), relay);
-                let (out, herdr) = (out.clone(), herdr.clone());
+                let (out, herdr, view) = (out.clone(), herdr.clone(), view.clone());
                 std::thread::spawn(move || {
-                    run_distro(&d, use_herdr, herdr, out, st);
+                    run_distro(&d, use_herdr, herdr, view, out, st);
                     ex.store(true, Ordering::SeqCst);
                 });
             }
@@ -110,7 +113,7 @@ mod windows_impl {
     /// Keeps one relay alive for `distro` until `stop` or until the distro stops
     /// running (then returns, so it is never booted). Forwards hooks and, if
     /// `use_herdr`, runs Herdr sessions while `herdr` is on.
-    fn run_distro(distro: &str, use_herdr: bool, herdr: Arc<AtomicBool>, out: Sender<Message>, stop: Arc<AtomicBool>) {
+    fn run_distro(distro: &str, use_herdr: bool, herdr: Arc<AtomicBool>, view: Arc<Mutex<View>>, out: Sender<Message>, stop: Arc<AtomicBool>) {
         let mut attempt = 0;
         while !stop.load(Ordering::SeqCst) {
             if !may_launch(distro, &list_running().unwrap_or_default()) {
@@ -125,12 +128,27 @@ mod windows_impl {
             };
             if mux.wait_ready(Duration::from_secs(15)) {
                 attempt = 0;
+                // This distro's herdr-core id (if the Herdr app runs here): it
+                // counts as "this computer" and maps hooks to Herdr app terminals.
+                let core = relay_core_id(&mut mux);
+                if let Some(id) = &core {
+                    if let Ok(mut v) = view.lock() {
+                        if !v.local_core_ids.contains(id) {
+                            v.local_core_ids.push(id.clone());
+                        }
+                    }
+                }
                 if let Some(hooks) = mux.take_hooks() {
-                    let out = out.clone();
+                    let (out, view) = (out.clone(), view.clone());
                     std::thread::spawn(move || {
                         for line in hooks {
                             if let Some(h) = decode(&line) {
-                                let _ = out.send(h.into());
+                                let msg = to_message(h, |t| {
+                                    let c = core.as_deref()?;
+                                    let v = view.lock().ok()?;
+                                    qualify(&v, c, t)
+                                });
+                                let _ = out.send(msg);
                             }
                         }
                     });

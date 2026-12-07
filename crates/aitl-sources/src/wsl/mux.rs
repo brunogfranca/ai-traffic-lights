@@ -60,13 +60,36 @@ fn write_op(stdin: &Mutex<ChildStdin>, op: &Value) -> std::io::Result<()> {
 
 impl HerdrTransport for MuxTransport {
     fn open(&mut self) -> std::io::Result<Conn> {
+        self.open_target(None)
+    }
+}
+
+/// Asks this distro's herdr-core (through the relay) for its permanent id.
+pub fn relay_core_id(mux: &mut MuxTransport) -> Option<String> {
+    let conn = mux.open_target(Some("hc")).ok()?;
+    conn.tx.send(crate::herdr_app::protocol::request(2, "server.status", json!({}))).ok()?;
+    loop {
+        let line = conn.rx.recv_timeout(Duration::from_secs(5)).ok()?;
+        if let Some(crate::herdr_app::protocol::Incoming::Status { core_id, .. }) = crate::herdr_app::protocol::parse(&line) {
+            return Some(core_id);
+        }
+    }
+}
+
+impl MuxTransport {
+    /// Opens a connection through the relay: Herdr's socket, or `"hc"` for herdr-core.
+    pub fn open_target(&mut self, target: Option<&str>) -> std::io::Result<Conn> {
         let c = self.next;
         self.next += 1;
         let (line_tx, rx) = mpsc::channel();
         let (ok_tx, ok_rx) = mpsc::channel();
         self.routes.lock().unwrap().insert(c, line_tx);
         self.pending.lock().unwrap().insert(c, ok_tx);
-        write_op(&self.stdin, &json!({ "op": "open", "c": c }))?;
+        let mut op = json!({ "op": "open", "c": c });
+        if let Some(t) = target {
+            op["target"] = json!(t);
+        }
+        write_op(&self.stdin, &op)?;
         if ok_rx.recv_timeout(Duration::from_secs(3)) != Ok(true) {
             self.routes.lock().unwrap().remove(&c);
             return Err(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "relay could not reach Herdr"));

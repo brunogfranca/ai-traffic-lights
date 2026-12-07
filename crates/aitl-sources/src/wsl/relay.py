@@ -82,9 +82,13 @@ def herdr_reader(c, sock):
 def handle(msg):
     op, c = msg.get("op"), msg.get("c")
     if op == "open" and isinstance(c, int):
+        target = HERDR
+        if msg.get("target") == "hc":  # the Herdr app's herdr-core in this distro
+            runtime = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
+            target = os.path.join(runtime, "herdr-core", "default.sock")
         try:
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.connect(HERDR)
+            s.connect(target)
         except OSError as e:
             emit({"op": "open_failed", "c": c, "error": str(e)})
             return

@@ -117,3 +117,29 @@ fn launcher_args_keep_distro_as_one_argument() {
     assert_eq!(&a[2..6], &["-e", "python3", "-u", "-c"].map(String::from));
     assert!(a[6].starts_with("import base64;exec(base64.b64decode('"));
 }
+
+#[test]
+fn relay_opens_herdr_core_target() {
+    use std::os::unix::net::UnixListener;
+    let h = home("hc");
+    let runtime = h.join("run");
+    std::fs::create_dir_all(runtime.join("herdr-core")).unwrap();
+    let listener = UnixListener::bind(runtime.join("herdr-core/default.sock")).unwrap();
+    std::thread::spawn(move || {
+        if let Ok((conn, _)) = listener.accept() {
+            let mut w = conn.try_clone().unwrap();
+            for line in BufReader::new(conn).lines() {
+                if line.unwrap().contains("server.status") {
+                    writeln!(w, r#"{{"jsonrpc":"2.0","id":2,"result":{{"core":{{"id":"c0re-wsl","name":"box"}}}}}}"#).unwrap();
+                }
+            }
+        }
+    });
+    let mut cmd = relay_cmd(&h, &sock("hc-herdr"));
+    cmd.env("XDG_RUNTIME_DIR", &runtime);
+    let (mut mux, mut child) = spawn_relay(cmd).unwrap();
+    assert!(mux.wait_ready(Duration::from_secs(3)));
+    assert_eq!(aitl_sources::wsl::mux::relay_core_id(&mut mux).as_deref(), Some("c0re-wsl"));
+    let _ = child.kill();
+    let _ = child.wait();
+}

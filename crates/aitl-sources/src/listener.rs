@@ -1,7 +1,7 @@
 //! Receives hook lines from `aitl-hook` and forwards them to the core as messages.
 
 use crate::hook::Endpoint;
-use crate::wire::{decode, MAX_LINE};
+use crate::wire::{decode, HookLine, MAX_LINE};
 use aitl_core::Message;
 use std::io::{BufRead, BufReader, Read};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -23,8 +23,16 @@ impl ListenerHandle {
     }
 }
 
+/// Turns a decoded hook line into a core message (e.g. adding the Herdr app workspace).
+pub type Converter = Arc<dyn Fn(HookLine) -> Message + Send + Sync>;
+
 /// Starts accepting connections; each line becomes `Message::Hook` on `out`.
 pub fn spawn_listener(endpoint: Endpoint, out: Sender<Message>) -> std::io::Result<ListenerHandle> {
+    spawn_listener_with(endpoint, out, Arc::new(|l: HookLine| l.into()))
+}
+
+/// Like `spawn_listener`, with a custom conversion from hook line to message.
+pub fn spawn_listener_with(endpoint: Endpoint, out: Sender<Message>, convert: Converter) -> std::io::Result<ListenerHandle> {
     use interprocess::local_socket::{prelude::*, GenericFilePath, GenericNamespaced, ListenerOptions};
     let name = match &endpoint {
         Endpoint::UnixPath(p) => {
@@ -46,15 +54,15 @@ pub fn spawn_listener(endpoint: Endpoint, out: Sender<Message>) -> std::io::Resu
                 break;
             }
             let Ok(conn) = conn else { continue };
-            let (out, bad) = (out.clone(), bad.clone());
-            std::thread::spawn(move || read_lines(conn, &out, &bad));
+            let (out, bad, convert) = (out.clone(), bad.clone(), convert.clone());
+            std::thread::spawn(move || read_lines(conn, &out, &bad, &convert));
         }
     });
     Ok(ListenerHandle { bad_lines, stopping, endpoint })
 }
 
 /// Reads newline-separated hook lines until the sender closes the connection.
-fn read_lines(conn: impl Read, out: &Sender<Message>, bad: &AtomicU64) {
+fn read_lines(conn: impl Read, out: &Sender<Message>, bad: &AtomicU64, convert: &Converter) {
     let mut reader = BufReader::new(conn);
     let mut buf = Vec::new();
     loop {
@@ -67,7 +75,7 @@ fn read_lines(conn: impl Read, out: &Sender<Message>, bad: &AtomicU64) {
                 }
                 match decode(&text) {
                     Some(line) => {
-                        let _ = out.send(line.into());
+                        let _ = out.send(convert(line));
                     }
                     None => {
                         bad.fetch_add(1, Ordering::SeqCst);

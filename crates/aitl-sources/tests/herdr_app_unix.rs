@@ -88,7 +88,9 @@ fn app_session_sends_snapshot_then_events() {
         assert_eq!((p.pane_id.as_str(), p.status), ("t5", HerdrStatus::Done));
         stop.store(true, Ordering::SeqCst);
     });
-    assert!(v.lock().unwrap().local_core_ids.contains(&"c0re0000000000000000000000000ws1".to_string()), "local core id learned");
+    let v = v.lock().unwrap();
+    assert!(v.local_core_ids.contains(&"c0re0000000000000000000000000ws1".to_string()), "local core id learned");
+    assert_eq!(v.core_id.as_deref(), Some("c0re0000000000000000000000000ws1"), "the app's own core");
 }
 
 #[test]

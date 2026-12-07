@@ -46,8 +46,9 @@ pub fn run_app_session(t: &mut dyn HerdrTransport, view: &Mutex<View>, out: &Sen
     if let Ok(Incoming::Status { core_id, .. }) = ask(t, 2, "server.status") {
         let mut v = view.lock().unwrap();
         if !v.local_core_ids.contains(&core_id) {
-            v.local_core_ids.push(core_id);
+            v.local_core_ids.push(core_id.clone());
         }
+        v.core_id = Some(core_id);
     }
     if let Ok(Incoming::Machines(pairs)) = ask(t, 3, "machine.list") {
         let mut v = view.lock().unwrap();

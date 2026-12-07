@@ -1,7 +1,7 @@
 #![cfg(unix)]
 use aitl_core::Message;
 use aitl_sources::hook::{send, Endpoint};
-use aitl_sources::listener::spawn_listener;
+use aitl_sources::listener::{spawn_listener, spawn_listener_with};
 use aitl_sources::wire::{encode, HookLine, HookState};
 use std::io::Write;
 use std::path::PathBuf;
@@ -68,4 +68,16 @@ fn stale_socket_file_is_replaced() {
     let _h = spawn_listener(Endpoint::UnixPath(path.clone()), tx).unwrap();
     assert!(send(&Endpoint::UnixPath(path), &line("s2"), Duration::from_millis(300)));
     assert!(rx.recv_timeout(Duration::from_secs(2)).is_ok());
+}
+
+#[test]
+fn listener_applies_the_hook_converter() {
+    let path = sock("convert");
+    let (tx, rx) = mpsc::channel();
+    let convert = std::sync::Arc::new(|l: HookLine| aitl_sources::wire::to_message(l, |t| Some(format!("wsl-ubuntu/{t}"))));
+    let _h = spawn_listener_with(Endpoint::UnixPath(path.clone()), tx, convert).unwrap();
+    let line = encode(&HookLine { v: 1, state: HookState::Working, session_id: "c1".into(), cwd: "/x".into(), herdr_pane: None, hc_terminal: Some("t5".into()) });
+    assert!(send(&Endpoint::UnixPath(path), &line, Duration::from_millis(300)));
+    let Message::Hook(ev) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else { panic!() };
+    assert_eq!(ev.workspaces, vec![(aitl_core::Workspace::HerdrApp, "wsl-ubuntu/t5".to_string())]);
 }

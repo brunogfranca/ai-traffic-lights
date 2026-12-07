@@ -1,5 +1,5 @@
 use aitl_core::HerdrStatus;
-use aitl_sources::herdr_app::protocol::{machine_of, parse, to_pane, Event, Incoming, Terminal, View};
+use aitl_sources::herdr_app::protocol::{machine_of, parse, qualify, to_pane, Event, Incoming, Terminal, View};
 use std::collections::HashMap;
 
 fn fx(name: &str) -> String {
@@ -7,7 +7,7 @@ fn fx(name: &str) -> String {
 }
 
 fn all() -> View {
-    View { all_machines: true, local_core_ids: vec!["c0re-win".into()], machines: HashMap::new() }
+    View { all_machines: true, core_id: Some("c0re-win".into()), local_core_ids: vec!["c0re-win".into()], machines: HashMap::new() }
 }
 
 fn term(address: &str, title: &str, app: Option<&str>, state: Option<&str>) -> Terminal {
@@ -88,7 +88,7 @@ fn this_computer_only_keeps_local_and_own_wsl_machines() {
     let mut machines = HashMap::new();
     machines.insert("wsl-ubuntu".to_string(), "c0re-wsl".to_string());
     machines.insert("macbook".to_string(), "c0re-mac".to_string());
-    let view = View { all_machines: false, local_core_ids: vec!["c0re-win".into(), "c0re-wsl".into()], machines };
+    let view = View { all_machines: false, core_id: Some("c0re-win".into()), local_core_ids: vec!["c0re-win".into(), "c0re-wsl".into()], machines };
     let keep = |a: &str| to_pane(&term(a, "x", Some("claude-code"), Some("done")), &view).is_some();
     assert!(keep("t5"), "local terminal");
     assert!(keep("wsl-ubuntu/t5"), "this PC's WSL");
@@ -99,4 +99,14 @@ fn this_computer_only_keeps_local_and_own_wsl_machines() {
 fn machine_of_splits_addresses() {
     assert_eq!(machine_of("macbook/t5"), Some("macbook"));
     assert_eq!(machine_of("t5"), None);
+}
+
+#[test]
+fn qualify_maps_wsl_core_to_machine_name() {
+    let mut machines = HashMap::new();
+    machines.insert("wsl-ubuntu".to_string(), "c0re-wsl".to_string());
+    let view = View { all_machines: true, core_id: Some("c0re-win".into()), local_core_ids: vec![], machines };
+    assert_eq!(qualify(&view, "c0re-win", "t5"), Some("t5".to_string()), "the app's own core");
+    assert_eq!(qualify(&view, "c0re-wsl", "t5"), Some("wsl-ubuntu/t5".to_string()), "a machine it aggregates");
+    assert_eq!(qualify(&view, "c0re-unknown", "t5"), None);
 }

@@ -54,6 +54,8 @@ pub enum Incoming {
 pub struct View {
     /// "All my Herdr machines" (default) vs "This computer only".
     pub all_machines: bool,
+    /// The app's own core (the one we're subscribed to).
+    pub core_id: Option<String>,
     /// Core ids that count as this computer: the local core, plus this PC's WSL distros.
     pub local_core_ids: Vec<String>,
     /// Machine name -> its core id (from `machine.list`).
@@ -126,6 +128,16 @@ fn terminal_from(t: &Value) -> Terminal {
         app: str_of(&status, "app"),
         state: str_of(&status, "state"),
     }
+}
+
+/// The id the app's core uses for terminal `terminal` of the core `origin_core_id`:
+/// `t5` for its own terminals, `machine/t5` for a machine it aggregates,
+/// `None` if that core isn't known (e.g. Herdr app not running).
+pub fn qualify(view: &View, origin_core_id: &str, terminal: &str) -> Option<String> {
+    if view.core_id.as_deref() == Some(origin_core_id) {
+        return Some(terminal.to_string());
+    }
+    view.machines.iter().find(|(_, id)| id.as_str() == origin_core_id).map(|(name, _)| format!("{name}/{terminal}"))
 }
 
 /// `"macbook/t5"` -> `Some("macbook")`; local addresses have no machine.
