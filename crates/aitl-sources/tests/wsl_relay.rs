@@ -43,6 +43,7 @@ fn relay_says_hello_and_forwards_hook_lines() {
     assert!(send(&Endpoint::UnixPath(h.join(".cache/aitl/hook.sock")), "{\"v\":1}", Duration::from_millis(500)));
     assert_eq!(hooks.recv_timeout(Duration::from_secs(2)).unwrap(), "{\"v\":1}");
     let _ = child.kill();
+    let _ = child.wait();
 }
 
 #[test]
@@ -106,6 +107,7 @@ fn garbage_from_host_is_ignored() {
     }
     assert!(opened, "relay survived garbage and still opened a connection");
     let _ = child.kill();
+    let _ = child.wait();
 }
 
 #[test]

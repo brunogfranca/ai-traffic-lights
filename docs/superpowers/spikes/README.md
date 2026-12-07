@@ -18,3 +18,17 @@ Notes: [toolchain](toolchain.md) · [luxafor](luxafor.md) · [tray](tray.md) · 
 5. **Luxafor on macOS with another program holding it**; periodic rescan for the status dot.
 6. **Mixed-DPI / second monitor** placement.
 7. Minor: `nc -U` fallback, Liquid Glass before macOS 26, Windows 10 fallback, square shadow behind the glass.
+
+## Plan 3 checks (Windows 11 + WSL2, owner-run, 7 Dec 2026)
+
+Run with `aitl-dev install-hooks` / `--wsl Ubuntu`, then `aitl-dev run --herdr --wsl Ubuntu`.
+
+| Check | Result |
+|---|---|
+| Hooks installed next to existing ones (vibesignal, Herdr's SessionStart) | Yes; backups written; `remove-hooks` restored identical content (byte-identical after the key-order fix) |
+| WSL Claude in a plain terminal | Tracked through the relay (`dev` sessions, working → done) |
+| Claude inside a Herdr pane | Hook lines carry `HERDR_PANE_ID` (`w5:p1`) and are dropped; the pane appears **once**, via Herdr events |
+| Herdr through the relay | Snapshot + per-pane status events. **Bug found and fixed:** real Herdr closes a connection after a one-off reply; the session now subscribes on a separate long-lived connection |
+| Native Windows Claude | **Not tested** (owner has Claude only in WSL). Which shell runs hooks on Windows is still unknown; commands use forward slashes and no quotes so sh and PowerShell both work |
+| WSL shutdown mid-run / never booting WSL | **Not tested**: `wsl --shutdown` would kill the Claude session running the check. Do it from a Windows terminal without a WSL Claude session |
+| macOS | Pending (Step 6) |

@@ -152,3 +152,17 @@ fn wsl_hook_script_sends_a_hook_line_and_exits_zero() {
     let l = aitl_sources::wire::decode(&line).expect("valid hook line");
     assert_eq!((l.state, l.session_id.as_str(), l.cwd.as_str(), l.herdr_pane.as_deref()), (HookState::Blocked, "s9", "/home/u/dev/proj", Some("w5:p1")));
 }
+
+#[test]
+fn install_then_remove_restores_the_original_bytes_and_key_order() {
+    let d = dir("order");
+    let p = d.join("settings.json");
+    // Keys deliberately not alphabetical, pretty-printed like Claude Code writes it.
+    let original = "{\n  \"tui\": \"fullscreen\",\n  \"hooks\": {\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"bash herdr.sh\"\n          }\n        ]\n      }\n    ]\n  },\n  \"agentPushNotifEnabled\": true\n}\n";
+    std::fs::write(&p, original).unwrap();
+    apply(&Location::Native(p.clone()), Action::Install, &desired()).unwrap();
+    let installed = std::fs::read_to_string(&p).unwrap();
+    assert!(installed.find("\"tui\"").unwrap() < installed.find("\"agentPushNotifEnabled\"").unwrap(), "key order kept:\n{installed}");
+    apply(&Location::Native(p.clone()), Action::Remove, &desired()).unwrap();
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), original);
+}

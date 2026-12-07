@@ -121,7 +121,7 @@ pub fn remove(mut settings: Value) -> Value {
     }
     *hooks = kept;
     if hooks.is_empty() {
-        root.remove("hooks");
+        root.shift_remove("hooks"); // keeps the order of the remaining keys
     }
     settings
 }
