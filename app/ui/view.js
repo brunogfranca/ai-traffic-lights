@@ -64,6 +64,6 @@ export function render(payload, nowMs) {
     `<div class="hero"><span class="big ${h.colour}"></span><div><b>${esc(h.title)}</b><small>${esc(h.detail)}</small></div></div>` +
     rows +
     `<div class="pft"><button id="dismiss" class="pbtn" type="button">Dismiss all</button>` +
-    `<span class="light">${esc(light)}</span><span class="gear" title="Settings (coming soon)">⚙︎</span></div>`
+    `<span class="light">${esc(light)}</span><button id="gear" class="gear" type="button" title="Settings" aria-label="Settings">⚙︎</button></div>`
   );
 }

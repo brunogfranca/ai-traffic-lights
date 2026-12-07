@@ -1,5 +1,11 @@
 {
   "identifier": "default",
-  "windows": ["popover"],
-  "permissions": ["core:default", "core:event:default"]
+  "windows": [
+    "popover",
+    "settings"
+  ],
+  "permissions": [
+    "core:default",
+    "core:event:default"
+  ]
 }

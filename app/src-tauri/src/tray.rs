@@ -104,11 +104,12 @@ pub fn build_tray(
     tx: Sender<Input>,
     on_left_click: impl Fn(&AppHandle, Option<Rect>) + Send + Sync + 'static,
     on_show_sessions: impl Fn(&AppHandle) + Send + Sync + 'static,
+    on_settings: impl Fn(&AppHandle) + Send + Sync + 'static,
 ) -> tauri::Result<TrayIcon> {
     let show = MenuItem::with_id(app, "show", "Show sessions", true, None::<&str>)?;
     let dismiss = MenuItem::with_id(app, "dismiss", "Dismiss all", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let settings = MenuItem::with_id(app, "settings", "Settings…", false, None::<&str>)?; // Plan 4b
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let updates = MenuItem::with_id(app, "updates", "Check for updates", false, None::<&str>)?; // Plan 5
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &dismiss, &sep, &settings, &updates, &quit])?;
@@ -120,6 +121,7 @@ pub fn build_tray(
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, ev| match ev.id().as_ref() {
             "show" => on_show_sessions(app),
+            "settings" => on_settings(app),
             "dismiss" => {
                 let _ = menu_tx.send(Input::Core(Message::DismissAll));
             }

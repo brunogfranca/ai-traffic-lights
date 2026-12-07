@@ -13,6 +13,7 @@ function draw() {
   if (!latest) return;
   pop.innerHTML = render(latest, Date.now());
   document.getElementById("dismiss")?.addEventListener("click", () => invoke("dismiss_all"));
+  document.getElementById("gear")?.addEventListener("click", () => invoke("open_settings"));
   invoke("resize", { height: Math.ceil(pop.getBoundingClientRect().height) });
 }
 

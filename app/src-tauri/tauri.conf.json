@@ -21,6 +21,17 @@
         "skipTaskbar": true,
         "resizable": false,
         "shadow": false
+      },
+      {
+        "label": "settings",
+        "url": "settings.html",
+        "title": "AI Traffic Lights Settings",
+        "width": 860,
+        "height": 560,
+        "minWidth": 640,
+        "minHeight": 420,
+        "visible": false,
+        "center": true
       }
     ],
     "security": {

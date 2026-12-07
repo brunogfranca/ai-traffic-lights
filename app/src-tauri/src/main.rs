@@ -89,6 +89,41 @@ fn hook_action(id: String, action: String) -> hooks::HookRow {
     hooks::act(&hooks::real_env(), &id, hooks::parse_action(&action), &hooks::running_distros())
 }
 
+/// Opens (or focuses) the Settings window.
+#[tauri::command]
+fn open_settings(app: AppHandle) {
+    show_settings(&app);
+}
+
+fn show_settings(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        let _ = tauri::Emitter::emit_to(app, "settings", "settings-opened", ());
+    }
+}
+
+#[tauri::command]
+fn get_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+fn light_status(state: tauri::State<'_, PopoverState>) -> LightStatus {
+    state.light.lock().map(|l| *l).unwrap_or(LightStatus::NotConnected)
+}
+
+/// WSL distros for the Sources pane: every installed one (except Docker's), and whether it runs.
+#[tauri::command]
+fn wsl_distros() -> Vec<serde_json::Value> {
+    let running = hooks::running_distros();
+    hooks::all_distros()
+        .into_iter()
+        .map(|name| serde_json::json!({ "running": running.contains(&name), "name": name }))
+        .collect()
+}
+
 /// Lets the exit handler turn the light off.
 struct ShutdownLight(Mutex<Sender<Option<[u8; 3]>>>);
 
@@ -130,7 +165,11 @@ fn main() {
             get_settings,
             set_settings,
             hook_rows,
-            hook_action
+            hook_action,
+            open_settings,
+            get_version,
+            light_status,
+            wsl_distros
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -171,7 +210,17 @@ fn main() {
                     }
                 }
             };
-            let icon = tray::build_tray(&handle, tx.clone(), on_left_click, |app| popover::toggle(app, None))?;
+            let icon = tray::build_tray(&handle, tx.clone(), on_left_click, |app| popover::toggle(app, None), show_settings)?;
+            // Closing Settings hides it, so it can be opened again.
+            if let Some(w) = app.get_webview_window("settings") {
+                let w2 = w.clone();
+                w.on_window_event(move |e| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                        api.prevent_close();
+                        let _ = w2.hide();
+                    }
+                });
+            }
             app.manage(Mutex::new(controller::Controller::new(current, AppTargets { tx: tx.clone(), app: handle.clone(), left }, path)));
             let (msg_tx, msg_rx) = mpsc::channel();
             let hub = aitl_sources::hub::start(sources, msg_tx)?;

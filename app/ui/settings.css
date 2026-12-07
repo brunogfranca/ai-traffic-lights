@@ -1,0 +1,26 @@
+:root { color-scheme: light dark; --bg: light-dark(#ffffff, #1e1f22); --side: light-dark(#f3f4f6, #26272b); --ink: light-dark(#16181c, #eceef1);
+  --mute: light-dark(#5b616b, #a3a9b3); --line: light-dark(#e2e4e8, #34363b); --accent: light-dark(#23272e, #eceef1); --accent-ink: light-dark(#fff, #16181c); }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+.swin { display: grid; grid-template-columns: 200px minmax(0, 1fr); height: 100%; }
+.snav { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; }
+.snav button { font: inherit; text-align: left; padding: 9px 12px; border-radius: 8px; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.snav button:hover { background: var(--line); }
+.snav button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.spane { padding: 22px 32px; overflow-y: auto; }
+h2 { margin: 0 0 12px; font-size: 22px; }
+.srow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 28px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.srow > :first-child { flex: 1 1 220px; }
+.srow small { display: block; color: var(--mute); font-size: 13px; }
+.sgroup { color: var(--mute); font-size: 14px; font-weight: 600; margin: 22px 0 0; }
+select, .sbtn { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--side); color: var(--ink); min-height: 34px; }
+select { min-width: 190px; }
+.sbtn { cursor: pointer; font-weight: 600; }
+.sbtn:disabled, select:disabled, input:disabled { opacity: .5; cursor: default; }
+.tog { width: 20px; height: 20px; accent-color: #12a150; }
+.sl { display: flex; align-items: center; gap: 12px; width: 280px; max-width: 100%; }
+.sl input { flex: 1; }
+.sl output { width: 3.2em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.red { background: #e5322d; } .green { background: #12a150; } .amber { background: #f5a800; }
+.note { color: var(--mute); font-size: 14px; margin: 14px 0 0; }
+:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }

@@ -1,0 +1,77 @@
+// Run: node app/ui/settings.test.mjs
+import assert from "node:assert/strict";
+import { renderGeneral, renderSources, renderLight, applyChange } from "./settings-view.js";
+
+const base = () => ({
+  version: 1, left_click: "ShowSessions", start_at_login: true, auto_update: true, wizard_done: true,
+  sources: { herdr_app: true, herdr_app_machines: "All", herdr_cli: false, wsl_distros: ["Ubuntu"] },
+  light: { max_pct: 100, dimmed_pct: 15, blocked: "BlinkThenDim", done: "BlinkThenDim", working: "Dim" },
+});
+
+const tests = {
+  general_shows_left_click_choice() {
+    const html = renderGeneral(base(), "0.1.0");
+    assert.match(html, /<option value="ShowSessions" selected>Show sessions<\/option>/);
+    assert.match(html, /Right-click always opens the menu/);
+    assert.match(html, /Applies once installed/);
+    assert.match(html, /Version 0\.1\.0/);
+  },
+  sources_shows_herdr_app_machines_note() {
+    const html = renderSources(base(), [], []);
+    assert.match(html, /All my Herdr machines/);
+    assert.match(html, /This computer only/);
+    assert.match(html, /Works only for sessions running in the Herdr app\./);
+  },
+  sources_rows_show_status_and_buttons() {
+    const rows = [
+      { id: "native", label: "Windows", status: "Installed" },
+      { id: "wsl:Ubuntu", label: "WSL: Ubuntu", status: "NotInstalled" },
+      { id: "wsl:Debian", label: "WSL: Debian", status: "NeedsRepair" },
+      { id: "wsl:Old", label: "WSL: Old", status: "NotRunning" },
+      { id: "wsl:Bad", label: "WSL: Bad", status: { Error: "settings.json isn't valid JSON; fix it first" } },
+    ];
+    const html = renderSources(base(), rows, []);
+    assert.match(html, /Windows<small>Installed<\/small>.*data-hook="native" data-action="remove">Remove/s);
+    assert.match(html, /WSL: Ubuntu<small>Not installed<\/small>.*data-action="install">Install/s);
+    assert.match(html, /WSL: Debian<small>Needs repair<\/small>.*data-action="repair">Repair/s);
+    assert.match(html, /WSL: Old<small>Not running<\/small><\/div><\/div>/, "no button for a stopped distro");
+    assert.match(html, /isn&#39;t valid JSON/);
+  },
+  light_disabled_without_device() {
+    const html = renderLight(base(), "NotConnected");
+    assert.match(html, /No light connected\. Plug in a Luxafor to use it\./);
+    assert.ok((html.match(/ disabled/g) || []).length >= 5, "controls disabled");
+  },
+  light_modes_and_sliders_reflect_settings() {
+    const s = base(); s.light.done = "BlinkThenOff"; s.light.max_pct = 60;
+    const html = renderLight(s, "Connected");
+    assert.match(html, /data-field="light\.done".*<option value="BlinkThenOff" selected>Blink, then off/s);
+    assert.match(html, /data-field="light\.max_pct" type="range" min="20" max="100" value="60"/);
+    assert.match(html, /Blinks go from max brightness down to 15%, three times\./);
+    assert.ok(!html.includes(" disabled"));
+  },
+  escapes_distro_names() {
+    const html = renderSources(base(), [{ id: "wsl:<b>x", label: "WSL: <b>x", status: "NotInstalled" }], [{ name: "<b>x", running: true }]);
+    assert.ok(!html.includes("<b>x"), html);
+  },
+  apply_change_updates_nested_fields() {
+    let s = applyChange(base(), "light.max_pct", "60");
+    assert.equal(s.light.max_pct, 60);
+    s = applyChange(s, "sources.herdr_app", false);
+    assert.equal(s.sources.herdr_app, false);
+    s = applyChange(s, "left_click", "DismissAll");
+    assert.equal(s.left_click, "DismissAll");
+    s = applyChange(s, "sources.wsl_distros:Debian", true);
+    assert.deepEqual(s.sources.wsl_distros, ["Ubuntu", "Debian"]);
+    s = applyChange(s, "sources.wsl_distros:Ubuntu", false);
+    assert.deepEqual(s.sources.wsl_distros, ["Debian"]);
+    assert.equal(base().light.max_pct, 100, "input not mutated");
+  },
+};
+
+let failed = 0;
+for (const [name, fn] of Object.entries(tests)) {
+  try { fn(); console.log("ok  ", name); } catch (e) { failed++; console.log("FAIL", name, "-", e.message.split("\n")[0]); }
+}
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

@@ -117,6 +117,22 @@ pub fn running_distros() -> Vec<String> {
     Vec::new()
 }
 
+/// Every installed WSL distro except Docker Desktop's (listing never boots WSL).
+pub fn all_distros() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let out = std::process::Command::new("wsl.exe")
+            .args(["-l", "--quiet"])
+            .env("WSL_UTF8", "1")
+            .creation_flags(0x0800_0000)
+            .output();
+        out.map(|o| aitl_sources::wsl::distros::parse_running(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+    }
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
 /// "install" / "repair" / "remove" / "check".
 pub fn parse_action(a: &str) -> Action {
     match a {
