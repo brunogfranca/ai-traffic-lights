@@ -25,6 +25,6 @@ Device: Luxafor Flag (`04D8:F372`), one HID interface: usage page `0xff00`, usag
 ## Consequences for Plan 4 (Luxafor indicator)
 
 - Always send the 9-byte form with the leading `0x00`, on **both** OSes: it works on Windows and macOS, while the 8-byte form fails silently on Windows. One code path. A successful `write` proves nothing on Windows, so the layout must simply be right.
-- There is no "device busy" error to report on Windows. Replace the planned "in use" message with: if a `LuxaforApp` process is running, show "The Luxafor app is also controlling your light; close it so the colours don't fight."
-- Hot-plug (same on both OSes; macOS also reports `Device is disconnected` on the write in flight): on any `open`/`write` error, drop the handle and retry `refresh_devices()` + `open` about once a second. The light's absence is not an error state.
-- The earlier belief that "the Luxafor app blocks vibesignal" came from the report-id bug, not from locking.
+- **On Windows** there is no "device busy" error with the Luxafor app (macOS untested; the `hold` second-process case was not run). On Windows, replace the planned "in use" message with: if a `LuxaforApp` process is running, show "The Luxafor app is also controlling your light; close it so the colours don't fight."
+- Hot-plug (observed: macOS reports `Device is disconnected` on the write in flight; Windows only showed `open` failures because the unplug fell between writes). With rare writes, a stale handle is only found on the next write, so reopen *and retry that write*. Then: on any `open`/`write` error, drop the handle and retry `refresh_devices()` + `open` about once a second. The light's absence is not an error state.
+- The earlier belief that "the Luxafor app blocks vibesignal" most likely came from the report-id bug, not from locking (plausible, not tested directly).

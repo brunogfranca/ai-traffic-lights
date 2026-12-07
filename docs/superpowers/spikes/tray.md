@@ -15,7 +15,7 @@ Crates: tauri 2.13.0 (features `tray-icon`, `image-png`, `macos-private-api`), t
 | Hide on outside click | Works via `WindowEvent::Focused(false)` → `hide()`. |
 | Click the icon while open | Without a guard it would close then reopen: blur fires 73–87 ms before the tray click arrives (logged 3 times). A **250 ms reopen guard** after a blur-hide fixes it; owner saw no flicker. |
 | Light/dark mode | Readable (CSS `prefers-color-scheme`). |
-| Second monitor / taskbar elsewhere | **Not tested** (no second monitor). Best effort; the constrained positioner is the mitigation. |
+| Second monitor / taskbar elsewhere | **Not tested** (no second monitor). Best effort. The macOS code converts the click rect with the popover window's scale factor, which may be wrong across mixed-DPI monitors. |
 
 Window config that worked: `decorations: false`, `transparent: true`, `alwaysOnTop: true`, `skipTaskbar: true`, `resizable: false`, `visible: false`, 320×300. `tauri.conf.json` `macOSPrivateApi: true` requires the `macos-private-api` cargo feature or the build script fails ("features ... does not match the allowlist").
 
@@ -35,6 +35,7 @@ Not covered: clicking empty menu-bar space (not another app) may not hide the pa
 
 ## Consequences for Plan 4
 
+- Liquid Glass route: the `window-vibrancy` crate function (`apply_liquid_glass`), no extra plugin. Its fallback relies on it returning `Err` before macOS 26 (untested); Plan 4 should add an explicit OS-version check.
 - Placement: `move_window_constrained(Position::TrayCenter)` on Windows; on macOS, the same and then move the window to the tray icon's bottom edge (from the click rect).
 - macOS popover = non-activating NSPanel via `tauri-nspanel` (required for full-screen apps); hide on `window_did_resign_key`.
 - Real popover CSS: no square shadow behind the rounded glass (try `shadow: false` and let the glass draw the edge), size the window to its content, test dark mode.
