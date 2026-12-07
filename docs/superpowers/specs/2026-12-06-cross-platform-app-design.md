@@ -168,7 +168,7 @@ Transport per host (decision: *builder's call on exact framing*, newline-delimit
 - **Single instance:** `tauri-plugin-single-instance`; a second launch opens the popover.
 - **Settings store:** one JSON file in the app's config dir, owned by the app (users never edit it).
 - **Updates:** `tauri-plugin-updater` with signed updates from GitHub Releases (`latest.json`), built by `tauri-action` in CI. Release flow: bump version, tag, push.
-- **Releases:** published by CI to a **separate public releases repo** (e.g. `ai-traffic-lights-releases`): installers plus `latest.json` for the updater. This works whether the source repo is public or private (the owner plans to make the source private; the updater and downloads can't read a private repo's releases without credentials).
+- **Releases:** GitHub Releases on this repo, which stays public for now: installers plus `latest.json` for the updater. If the source repo goes private later, CI moves publishing to a separate public releases repo (e.g. `ai-traffic-lights-releases`), because the updater and downloads can't read a private repo's releases without credentials. Keep the release workflow's target repo a single setting so that switch is one line.
 - **Unsigned Windows betas are acceptable** until a code-signing certificate exists (the owner is the only Windows user for now). macOS builds are signed and notarized from the start.
 - **Identifier, fixed forever:** short name `aitl`, bundle id `io.github.brunogfranca.aitl`. Every path and marker uses these (hook command marker, socket/pipe names, config and Application Support dirs, WSL hook path, autostart entry, updater identity), so renaming the product later changes only display strings. Decided now because changing these after a public release breaks updates and orphans hooks.
 - **Installers:** Windows NSIS per-user installer (no admin) — my call, as it avoids UAC for a tray app; macOS signed + notarized DMG.
@@ -223,6 +223,6 @@ Repo: the Tauri app goes in this repo; the current Python prototype moves to `le
 - Working TTL kept for hook-based sources only (crash cleanup); Herdr state is authoritative.
 - A light state that is off (always, or after blinking) gives the light to the next most urgent state.
 - Blink low step = configured min level (default 15%).
-- Separate public releases repo, so the source repo can go private.
+- Release target repo kept as one setting, so moving to a separate public releases repo is trivial if the source goes private.
 - Permanent internal identifier `aitl` / `io.github.brunogfranca.aitl`, independent of the final product name.
 - The app attaches to WSL distros only when they are already running; it never starts one.
