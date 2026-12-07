@@ -4,7 +4,7 @@ Notes: [toolchain](toolchain.md) · [luxafor](luxafor.md) · [tray](tray.md) · 
 
 ## Changes to carry into Plans 3–5 (spec assumptions that changed)
 
-- **Herdr:** status events need a per-pane subscription; subscribe globally to `pane.created`, `pane.closed`, `pane.agent_detected` and add one per agent pane. `done` = finished while unseen; a watched finish goes to `idle` (owner decision pending on whether that should still blink green).
+- **Herdr:** status events need a per-pane subscription; subscribe globally to `pane.created`, `pane.closed`, `pane.agent_detected` and add one per agent pane. `done` = finished while unseen; a watched finish goes to `idle`. **Owner decision (6 Dec 2026): keep it** — in Herdr mode only unseen finishes blink green.
 - **Luxafor:** always send the report-id form (works on both OSes; the other form fails silently on Windows). No lock on Windows: detect the `LuxaforApp` process instead of an "in use" error.
 - **Popover:** Windows `move_window_constrained(TrayCenter)`; macOS NSPanel via `tauri-nspanel` (pin the git commit in Plan 5) placed at the icon's bottom edge, hidden on resign-key. `macos-private-api` cargo feature is mandatory.
 - **WSL:** relay via `wsl.exe` + base64 script is lossless and fast (RTT 13 ms, burst p95 42 ms). Detect running distros with `WSL_UTF8=1 wsl.exe -l --running --quiet`; filter out `docker-desktop`.
