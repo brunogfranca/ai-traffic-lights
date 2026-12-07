@@ -1,8 +1,10 @@
 //! One Herdr session: snapshot, subscriptions, events -> core messages.
 //!
-//! Connection 0 asks for the agent list, then carries the global pane
-//! lifecycle subscription. Each agent pane gets its own connection with a
-//! status subscription (Herdr requires a pane id for status events).
+//! Connection 0 asks for the agent list; Herdr closes it after replying (one-off
+//! requests get one reply). Then connection 1 carries the global pane
+//! lifecycle subscription and lives as long as the session. Each agent pane
+//! gets its own connection with a status subscription (Herdr requires a pane
+//! id for status events).
 
 use super::protocol::{self, Incoming};
 use aitl_core::{HerdrPane, HerdrStatus, Message};
@@ -78,6 +80,7 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
     }
     let mut st = State { names: HashMap::new(), subscribed: HashSet::new(), conns: vec![main.tx], events_tx };
     let mut got_list = false;
+    let mut main_id: Option<usize> = None; // the global subscription connection
 
     loop {
         if stop.load(Ordering::SeqCst) {
@@ -85,10 +88,10 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
         }
         let line = match events.recv_timeout(Duration::from_millis(100)) {
             Ok(Event::Line(l)) => l,
-            Ok(Event::Closed(0)) | Err(RecvTimeoutError::Disconnected) => {
-                return if got_list { SessionEnd::Lost } else { SessionEnd::Failed("closed before agent list".into()) };
-            }
-            Ok(Event::Closed(_)) => continue, // a pane connection closed; its pane_closed event follows
+            Ok(Event::Closed(id)) if Some(id) == main_id => return SessionEnd::Lost,
+            Ok(Event::Closed(0)) if !got_list => return SessionEnd::Failed("closed before agent list".into()),
+            Ok(Event::Closed(_)) => continue, // the list connection or a pane connection
+            Err(RecvTimeoutError::Disconnected) => return SessionEnd::Lost,
             Err(RecvTimeoutError::Timeout) => continue,
         };
         let Some(incoming) = protocol::parse(&line) else { continue };
@@ -99,7 +102,16 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
                     st.names.insert(p.pane_id.clone(), p.name.clone());
                 }
                 let _ = out.send(Message::HerdrSnapshot(panes.clone()));
-                let _ = st.conns[0].send(protocol::subscribe_global("global"));
+                match t.open() {
+                    Ok(c) => {
+                        let id = st.conns.len();
+                        let _ = c.tx.send(protocol::subscribe_global("global"));
+                        forward(id, c.rx, st.events_tx.clone());
+                        st.conns.push(c.tx);
+                        main_id = Some(id);
+                    }
+                    Err(e) => return SessionEnd::Failed(format!("global subscription: {e}")),
+                }
                 for p in panes.iter().filter(|p| p.agent.is_some()) {
                     st.subscribe(t, &p.pane_id);
                 }

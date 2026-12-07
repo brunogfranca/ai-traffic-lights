@@ -57,7 +57,8 @@ fn s(x: &str) -> Option<String> { Some(fixture(x)) }
 #[test]
 fn session_sends_snapshot_then_status_events() {
     let (got, _, _) = run(vec![
-        vec![s("agent_list.json"), s("subscription_started.json")],
+        vec![s("agent_list.json"), None],            // one-off request: Herdr closes it
+        vec![s("subscription_started.json")],        // global subscription stays open
         vec![s("subscription_started.json"), s("status_working.json"), s("status_done.json")],
     ], 3);
     let Message::HerdrSnapshot(p) = &got[0] else { panic!("{got:?}") };
@@ -71,7 +72,8 @@ fn session_sends_snapshot_then_status_events() {
 #[test]
 fn session_subscribes_per_pane_including_late_panes() {
     let (_, sent, _) = run(vec![
-        vec![s("agent_list.json"), s("subscription_started.json"), s("agent_detected.json")],
+        vec![s("agent_list.json"), None],
+        vec![s("subscription_started.json"), s("agent_detected.json")],
     ], 2);
     let subs: Vec<&String> = sent.iter().filter(|(_, l)| l.contains("pane.agent_status_changed")).map(|(_, l)| l).collect();
     assert!(subs.iter().any(|l| l.contains("w5:p1")), "{sent:?}");
@@ -81,7 +83,8 @@ fn session_subscribes_per_pane_including_late_panes() {
 #[test]
 fn pane_closed_ends_that_pane() {
     let (got, _, _) = run(vec![
-        vec![s("agent_list.json"), s("subscription_started.json"), s("pane_closed.json")],
+        vec![s("agent_list.json"), None],
+        vec![s("subscription_started.json"), s("pane_closed.json")],
     ], 2);
     let Message::HerdrEvent(p) = &got[1] else { panic!("{got:?}") };
     assert_eq!((p.pane_id.as_str(), p.agent.clone()), ("w5:p1", None));
@@ -89,6 +92,17 @@ fn pane_closed_ends_that_pane() {
 
 #[test]
 fn session_returns_lost_when_main_conn_closes() {
-    let (_, _, end) = run(vec![vec![s("agent_list.json"), None]], 1);
+    let (_, _, end) = run(vec![vec![s("agent_list.json"), None], vec![s("subscription_started.json"), None]], 1);
     assert_eq!(end, SessionEnd::Lost);
+}
+
+#[test]
+fn list_connection_closing_after_reply_is_not_a_loss() {
+    let (got, _, end) = run(vec![
+        vec![s("agent_list.json"), None],
+        vec![s("subscription_started.json")],
+        vec![s("subscription_started.json"), s("status_working.json")],
+    ], 2);
+    assert!(matches!(got[1], Message::HerdrEvent(_)), "{got:?}");
+    assert_eq!(end, SessionEnd::Stopped, "stopped by the test, not lost");
 }

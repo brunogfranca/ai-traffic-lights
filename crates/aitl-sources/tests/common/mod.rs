@@ -50,7 +50,12 @@ fn serve(conn: UnixStream) {
     let mut w = conn.try_clone().unwrap();
     for line in BufReader::new(conn).lines() {
         let Ok(line) = line else { return };
-        let reply = if line.contains("agent.list") { vec![fixture("agent_list.json")] }
+        // Like real Herdr: a one-off request is answered, then the connection closes.
+        if line.contains("agent.list") {
+            let _ = writeln!(w, "{}", fixture("agent_list.json"));
+            return;
+        }
+        let reply = if false { vec![] }
             else if line.contains("pane.agent_status_changed") { vec![fixture("subscription_started.json"), fixture("status_working.json")] }
             else { vec![fixture("subscription_started.json")] };
         for r in reply { if writeln!(w, "{r}").is_err() { return; } }
