@@ -1,7 +1,7 @@
 //! Keeps a Herdr session running: reconnect with backoff.
 
 use super::session::{run_session, HerdrTransport, SessionEnd};
-use aitl_core::Message;
+use aitl_core::{Message, Workspace};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
@@ -42,7 +42,7 @@ pub fn supervise(
             }
             SessionEnd::Failed(_) => {
                 if std::mem::take(&mut lost) {
-                    let _ = out.send(Message::HerdrDisconnected);
+                    let _ = out.send(Message::WorkspaceDisconnected(Workspace::Herdr));
                 }
             }
         }

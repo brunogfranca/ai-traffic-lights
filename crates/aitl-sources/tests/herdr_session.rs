@@ -1,4 +1,4 @@
-use aitl_core::{HerdrStatus, Message};
+use aitl_core::{HerdrStatus, Message, Workspace};
 use aitl_sources::herdr::session::{run_session, Conn, HerdrTransport, SessionEnd};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -61,11 +61,11 @@ fn session_sends_snapshot_then_status_events() {
         vec![s("subscription_started.json")],        // global subscription stays open
         vec![s("subscription_started.json"), s("status_working.json"), s("status_done.json")],
     ], 3);
-    let Message::HerdrSnapshot(p) = &got[0] else { panic!("{got:?}") };
+    let Message::WorkspaceSnapshot(Workspace::Herdr, p) = &got[0] else { panic!("{got:?}") };
     assert_eq!(p[0].pane_id, "w5:p1");
-    let statuses: Vec<HerdrStatus> = got[1..].iter().map(|m| match m { Message::HerdrEvent(p) => p.status, _ => panic!() }).collect();
+    let statuses: Vec<HerdrStatus> = got[1..].iter().map(|m| match m { Message::WorkspaceEvent(Workspace::Herdr, p) => p.status, _ => panic!() }).collect();
     assert_eq!(statuses, vec![HerdrStatus::Working, HerdrStatus::Done]);
-    let Message::HerdrEvent(p) = &got[2] else { panic!() };
+    let Message::WorkspaceEvent(Workspace::Herdr, p) = &got[2] else { panic!() };
     assert_eq!(p.name, "demo-project", "status events keep the snapshot's name");
 }
 
@@ -86,7 +86,7 @@ fn pane_closed_ends_that_pane() {
         vec![s("agent_list.json"), None],
         vec![s("subscription_started.json"), s("pane_closed.json")],
     ], 2);
-    let Message::HerdrEvent(p) = &got[1] else { panic!("{got:?}") };
+    let Message::WorkspaceEvent(Workspace::Herdr, p) = &got[1] else { panic!("{got:?}") };
     assert_eq!((p.pane_id.as_str(), p.agent.clone()), ("w5:p1", None));
 }
 
@@ -103,6 +103,6 @@ fn list_connection_closing_after_reply_is_not_a_loss() {
         vec![s("subscription_started.json")],
         vec![s("subscription_started.json"), s("status_working.json")],
     ], 2);
-    assert!(matches!(got[1], Message::HerdrEvent(_)), "{got:?}");
+    assert!(matches!(got[1], Message::WorkspaceEvent(Workspace::Herdr, _)), "{got:?}");
     assert_eq!(end, SessionEnd::Stopped, "stopped by the test, not lost");
 }

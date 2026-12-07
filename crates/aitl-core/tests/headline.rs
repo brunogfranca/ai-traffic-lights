@@ -87,12 +87,12 @@ fn ack_resets_when_session_changes_state() {
 fn snapshot_repeat_keeps_acknowledgement() {
     let mut c = Core::new(herdr_on());
     c.update(
-        Message::HerdrSnapshot(vec![pane("p1", Some("claude"), HerdrStatus::Blocked)]),
+        Message::WorkspaceSnapshot(Workspace::Herdr, vec![pane("p1", Some("claude"), HerdrStatus::Blocked)]),
         0,
     );
     c.update(Message::DismissAll, 1);
     c.update(
-        Message::HerdrSnapshot(vec![pane("p1", Some("claude"), HerdrStatus::Blocked)]),
+        Message::WorkspaceSnapshot(Workspace::Herdr, vec![pane("p1", Some("claude"), HerdrStatus::Blocked)]),
         500,
     );
     assert!(c.view().rows[0].acknowledged);
@@ -118,7 +118,7 @@ fn done_blocked_and_herdr_sessions_never_expire() {
     c.update(hook("d", "fin", Status::Done, None), 0);
     c.update(hook("b", "blk", Status::Blocked, None), 0);
     c.update(
-        Message::HerdrEvent(pane("p1", Some("claude"), HerdrStatus::Working)),
+        Message::WorkspaceEvent(Workspace::Herdr, pane("p1", Some("claude"), HerdrStatus::Working)),
         0,
     );
     c.update(Message::Tick, 10 * 24 * 3_600_000);

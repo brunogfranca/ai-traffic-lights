@@ -1,6 +1,6 @@
 //! The one-line JSON message a hook sends to the app.
 
-use aitl_core::{HookEvent, HookKind, Message, Status};
+use aitl_core::{HookEvent, HookKind, Message, Status, Workspace};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
@@ -72,7 +72,7 @@ impl From<HookLine> for Message {
             session_id: l.session_id,
             project: basename(&l.cwd).to_string(),
             kind,
-            herdr_pane: l.herdr_pane,
+            workspaces: l.herdr_pane.map(|p| vec![(Workspace::Herdr, p)]).unwrap_or_default(),
         })
     }
 }
@@ -107,7 +107,7 @@ mod tests {
         let Message::Hook(ev) = m else { panic!("not a hook") };
         assert_eq!(ev.project, "ibe-back");
         assert_eq!(ev.kind, HookKind::Status(Status::Blocked));
-        assert_eq!(ev.herdr_pane.as_deref(), Some("w5:p1"));
+        assert_eq!(ev.workspaces, vec![(Workspace::Herdr, "w5:p1".to_string())]);
     }
 
     #[test]

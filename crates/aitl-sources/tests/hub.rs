@@ -1,5 +1,5 @@
 #![cfg(unix)]
-use aitl_core::Message;
+use aitl_core::{Message, Workspace};
 use aitl_sources::hook::{send, Endpoint};
 use aitl_sources::hub::{start, SourcesConfig};
 use aitl_sources::wire::{encode, HookLine, HookState};
@@ -17,6 +17,6 @@ fn hub_forwards_listener_messages_to_core_channel() {
     let Message::Hook(ev) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else { panic!() };
     assert_eq!((ev.session_id.as_str(), ev.project.as_str()), ("h1", "proj"));
     hub.set_herdr_enabled(false);
-    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), Message::HerdrDisconnected);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), Message::WorkspaceDisconnected(Workspace::Herdr));
     hub.stop();
 }

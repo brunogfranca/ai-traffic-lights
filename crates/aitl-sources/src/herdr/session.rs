@@ -7,7 +7,7 @@
 //! id for status events).
 
 use super::protocol::{self, Incoming};
-use aitl_core::{HerdrPane, HerdrStatus, Message};
+use aitl_core::{HerdrPane, HerdrStatus, Message, Workspace};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -115,7 +115,7 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
                 for p in &panes {
                     st.names.insert(p.pane_id.clone(), p.name.clone());
                 }
-                let _ = out.send(Message::HerdrSnapshot(panes.clone()));
+                let _ = out.send(Message::WorkspaceSnapshot(Workspace::Herdr, panes.clone()));
                 match t.open() {
                     Ok(c) => {
                         let id = st.conns.len();
@@ -132,7 +132,7 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
             }
             Incoming::StatusChanged { pane_id, agent, status } => {
                 let name = st.name(&pane_id);
-                let _ = out.send(Message::HerdrEvent(HerdrPane { pane_id, name, agent, status }));
+                let _ = out.send(Message::WorkspaceEvent(Workspace::Herdr, HerdrPane { pane_id, name, agent, status }));
             }
             Incoming::AgentDetected { pane_id, agent } => {
                 if agent.is_some() {
@@ -140,7 +140,7 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
                 }
                 // Unknown status tells the core whether an agent is in this pane (ownership rule).
                 let name = st.name(&pane_id);
-                let _ = out.send(Message::HerdrEvent(HerdrPane { pane_id, name, agent, status: HerdrStatus::Unknown }));
+                let _ = out.send(Message::WorkspaceEvent(Workspace::Herdr, HerdrPane { pane_id, name, agent, status: HerdrStatus::Unknown }));
             }
             Incoming::PaneCreated { pane_id, name, agent } => {
                 st.names.insert(pane_id.clone(), name);
@@ -151,7 +151,7 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
             Incoming::PaneClosed(pane_id) => {
                 let name = st.names.remove(&pane_id).unwrap_or_else(|| pane_id.clone());
                 st.release(&pane_id);
-                let _ = out.send(Message::HerdrEvent(HerdrPane { pane_id, name, agent: None, status: HerdrStatus::Idle }));
+                let _ = out.send(Message::WorkspaceEvent(Workspace::Herdr, HerdrPane { pane_id, name, agent: None, status: HerdrStatus::Idle }));
             }
             Incoming::AgentList(_) | Incoming::SubscriptionStarted | Incoming::Other => {}
         }

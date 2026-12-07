@@ -38,6 +38,26 @@ impl Status {
 pub enum Source {
     Claude,
     Herdr,
+    HerdrApp,
+}
+
+/// A workspace manager: something that hosts agent terminals and reports
+/// their status itself. It owns any Claude session running inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Workspace {
+    /// The `herdr` CLI workspace (panes like `w5:p1`).
+    Herdr,
+    /// The Herdr desktop app's herdr-core (terminals like `t5` or `macbook/t5`).
+    HerdrApp,
+}
+
+impl From<Workspace> for Source {
+    fn from(w: Workspace) -> Source {
+        match w {
+            Workspace::Herdr => Source::Herdr,
+            Workspace::HerdrApp => Source::HerdrApp,
+        }
+    }
 }
 
 /// Identifies one session: its source plus that source's own id.
@@ -59,8 +79,9 @@ pub struct HookEvent {
     pub session_id: String,
     pub project: String,
     pub kind: HookKind,
-    /// `HERDR_PANE_ID` from the hook's environment, if it ran inside a Herdr pane.
-    pub herdr_pane: Option<String>,
+    /// Workspace terminals this hook ran inside (from `HERDR_PANE_ID` and/or
+    /// `HC_TERMINAL_ID`, already qualified for the app's Herdr core).
+    pub workspaces: Vec<(Workspace, String)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,7 +93,7 @@ pub enum HerdrStatus {
     Unknown,
 }
 
-/// One Herdr pane, from an event or a snapshot.
+/// One workspace terminal (Herdr pane or Herdr app terminal), from an event or a snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HerdrPane {
     pub pane_id: String,
@@ -139,16 +160,26 @@ impl LightConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Config {
     pub herdr_enabled: bool,
+    pub herdr_app_enabled: bool,
     pub light: LightConfig,
+}
+
+impl Config {
+    pub fn workspace_enabled(&self, w: Workspace) -> bool {
+        match w {
+            Workspace::Herdr => self.herdr_enabled,
+            Workspace::HerdrApp => self.herdr_app_enabled,
+        }
+    }
 }
 
 /// Everything the shell can tell the core.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Message {
     Hook(HookEvent),
-    HerdrEvent(HerdrPane),
-    HerdrSnapshot(Vec<HerdrPane>),
-    HerdrDisconnected,
+    WorkspaceEvent(Workspace, HerdrPane),
+    WorkspaceSnapshot(Workspace, Vec<HerdrPane>),
+    WorkspaceDisconnected(Workspace),
     DismissAll,
     Tick,
     SetConfig(Config),

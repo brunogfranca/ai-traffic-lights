@@ -1,5 +1,5 @@
 #![cfg(unix)]
-use aitl_core::Message;
+use aitl_core::{Message, Workspace};
 use aitl_sources::herdr::session::HerdrTransport;
 use aitl_sources::herdr::supervisor::{backoff, supervise};
 use aitl_sources::herdr::unix::UnixTransport;
@@ -26,8 +26,8 @@ fn connects_and_streams_from_fake_server() {
     let stop = AtomicBool::new(false);
     std::thread::scope(|s| {
         s.spawn(|| aitl_sources::herdr::session::run_session(&mut t, &out, &stop));
-        assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Message::HerdrSnapshot(_))));
-        assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Message::HerdrEvent(_))));
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Message::WorkspaceSnapshot(Workspace::Herdr, _))));
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Message::WorkspaceEvent(Workspace::Herdr, _))));
         stop.store(true, Ordering::SeqCst);
     });
 }
@@ -47,12 +47,12 @@ fn quick_restart_resyncs_without_disconnect() {
         let mut r = r2.lock().unwrap();
         if r.is_none() { *r = Some(FakeHerdr::start(p3.clone())); }
     }));
-    assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Message::HerdrSnapshot(_))));
+    assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Message::WorkspaceSnapshot(Workspace::Herdr, _))));
     srv.kill();
     loop {
         match rx.recv_timeout(Duration::from_secs(3)).expect("message") {
-            Message::HerdrDisconnected => panic!("must not disconnect when Herdr is back on the next attempt"),
-            Message::HerdrSnapshot(_) => break,
+            Message::WorkspaceDisconnected(Workspace::Herdr) => panic!("must not disconnect when Herdr is back on the next attempt"),
+            Message::WorkspaceSnapshot(Workspace::Herdr, _) => break,
             _ => {}
         }
     }
@@ -68,15 +68,15 @@ fn herdr_down_sends_disconnected_after_failed_reconnect() {
     let stop = Arc::new(AtomicBool::new(false));
     let (p2, s2) = (path.clone(), stop.clone());
     let h = std::thread::spawn(move || supervise(move || Box::new(UnixTransport { path: p2.clone() }) as Box<dyn HerdrTransport>, out, s2, |_| std::thread::sleep(Duration::from_millis(20))));
-    assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Message::HerdrSnapshot(_))));
+    assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Message::WorkspaceSnapshot(Workspace::Herdr, _))));
     srv.kill();
     let got = loop {
         match rx.recv_timeout(Duration::from_secs(3)).expect("message") {
-            Message::HerdrEvent(_) => continue,
+            Message::WorkspaceEvent(Workspace::Herdr, _) => continue,
             m => break m,
         }
     };
-    assert_eq!(got, Message::HerdrDisconnected);
+    assert_eq!(got, Message::WorkspaceDisconnected(Workspace::Herdr));
     stop.store(true, Ordering::SeqCst);
     h.join().unwrap();
 }

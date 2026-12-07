@@ -91,7 +91,7 @@ fn changing_dimmed_brightness_updates_settled_light() {
 fn enabling_herdr_applies_to_new_hook_events_only() {
     let mut c = Core::new(Config::default());
     c.update(
-        Message::HerdrSnapshot(vec![pane("p1", Some("claude"), HerdrStatus::Working)]),
+        Message::WorkspaceSnapshot(Workspace::Herdr, vec![pane("p1", Some("claude"), HerdrStatus::Working)]),
         0,
     );
     c.update(hook("s1", "a", Status::Working, Some("p1")), 10);

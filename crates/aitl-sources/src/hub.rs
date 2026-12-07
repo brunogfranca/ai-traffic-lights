@@ -2,7 +2,7 @@
 
 use crate::hook::{default_endpoint, Endpoint};
 use crate::listener::{spawn_listener, ListenerHandle};
-use aitl_core::Message;
+use aitl_core::{Message, Workspace};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -30,7 +30,7 @@ impl Hub {
     pub fn set_herdr_enabled(&self, on: bool) {
         self.herdr.store(on, Ordering::SeqCst);
         if !on {
-            let _ = self.out.send(Message::HerdrDisconnected);
+            let _ = self.out.send(Message::WorkspaceDisconnected(Workspace::Herdr));
         }
     }
 

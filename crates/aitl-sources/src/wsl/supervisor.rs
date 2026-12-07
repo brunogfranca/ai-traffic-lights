@@ -40,7 +40,7 @@ mod windows_impl {
     use crate::wire::decode;
     use crate::wsl::distros::list_running;
     use crate::wsl::mux::{launcher_args, spawn_relay};
-    use aitl_core::Message;
+    use aitl_core::{Message, Workspace};
     use std::collections::HashMap;
     use std::os::windows::process::CommandExt;
     use std::process::Child;
@@ -164,7 +164,7 @@ mod windows_impl {
                         }
                         SessionEnd::Failed(_) => {
                             if std::mem::take(&mut lost) {
-                                let _ = out.send(Message::HerdrDisconnected);
+                                let _ = out.send(Message::WorkspaceDisconnected(Workspace::Herdr));
                             }
                         }
                     }
@@ -173,7 +173,7 @@ mod windows_impl {
                     herdr_attempt += 1;
                 }
                 if lost {
-                    let _ = out.send(Message::HerdrDisconnected);
+                    let _ = out.send(Message::WorkspaceDisconnected(Workspace::Herdr));
                 }
             }
             let _ = child.kill();

@@ -8,7 +8,7 @@ pub fn hook(id: &str, project: &str, st: Status, pane: Option<&str>) -> Message 
         session_id: id.into(),
         project: project.into(),
         kind: HookKind::Status(st),
-        herdr_pane: pane.map(String::from),
+        workspaces: pane.map(|p| vec![(Workspace::Herdr, p.to_string())]).unwrap_or_default(),
     })
 }
 
@@ -17,7 +17,7 @@ pub fn end(id: &str) -> Message {
         session_id: id.into(),
         project: String::new(),
         kind: HookKind::End,
-        herdr_pane: None,
+        workspaces: vec![],
     })
 }
 

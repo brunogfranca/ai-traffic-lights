@@ -3,7 +3,7 @@
 //! Development harness until the Tauri app exists (Plan 4). Build the whole
 //! workspace first so `aitl-hook` sits next to this binary.
 
-use aitl_core::{Config, Core, Effect, Headline, Message};
+use aitl_core::{Config, Core, Effect, Headline, Message, Workspace};
 use aitl_sources::hub::{start, SourcesConfig};
 use aitl_sources::installer::{apply, locations, merge, Action};
 use aitl_sources::wire::HookState;
@@ -88,9 +88,9 @@ fn run(herdr: bool, wsl: Vec<String>) {
 
 fn describe(m: &Message) -> String {
     match m {
-        Message::Hook(h) => format!("hook {:?} {} ({}) pane={:?}", h.kind, h.project, h.session_id.chars().take(8).collect::<String>(), h.herdr_pane),
-        Message::HerdrEvent(p) => format!("herdr {} {:?} agent={:?} ({})", p.pane_id, p.status, p.agent, p.name),
-        Message::HerdrSnapshot(ps) => format!("herdr snapshot: {} pane(s)", ps.len()),
+        Message::Hook(h) => format!("hook {:?} {} ({}) ws={:?}", h.kind, h.project, h.session_id.chars().take(8).collect::<String>(), h.workspaces),
+        Message::WorkspaceEvent(Workspace::Herdr, p) => format!("herdr {} {:?} agent={:?} ({})", p.pane_id, p.status, p.agent, p.name),
+        Message::WorkspaceSnapshot(Workspace::Herdr, ps) => format!("herdr snapshot: {} pane(s)", ps.len()),
         other => format!("{other:?}"),
     }
 }

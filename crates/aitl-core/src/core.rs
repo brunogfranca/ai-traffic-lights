@@ -19,8 +19,8 @@ struct Session {
     since_ms: u64,
     last_seen_ms: u64,
     acknowledged: bool,
-    /// Herdr pane a Claude session ran in, so Herdr can take it over later.
-    herdr_pane: Option<String>,
+    /// Workspace terminals a Claude session ran in, so a workspace manager can take it over later.
+    workspaces: Vec<(Workspace, String)>,
 }
 
 /// A blink in progress: announces the newest status change.
@@ -33,8 +33,8 @@ struct Blink {
 pub struct Core {
     config: Config,
     sessions: HashMap<SessionKey, Session>,
-    /// Latest known state of every Herdr pane, used by the ownership rule.
-    herdr_panes: HashMap<String, HerdrPane>,
+    /// Latest known state of every workspace terminal, used by the ownership rule.
+    panes: HashMap<(Workspace, String), HerdrPane>,
     /// Last view sent to the shell, so unchanged views aren't re-sent.
     last_view: Option<TrayView>,
     /// Last wake-up time requested, so the same request isn't repeated.
@@ -53,7 +53,7 @@ impl Core {
         Core {
             config,
             sessions: HashMap::new(),
-            herdr_panes: HashMap::new(),
+            panes: HashMap::new(),
             last_view: None,
             last_wake: None,
             blink: None,
@@ -65,11 +65,11 @@ impl Core {
     pub fn update(&mut self, msg: Message, now_ms: u64) -> Vec<Effect> {
         match msg {
             Message::Hook(ev) => self.on_hook(ev, now_ms),
-            Message::HerdrEvent(p) => self.on_herdr_pane(p, now_ms),
-            Message::HerdrSnapshot(panes) => self.on_herdr_snapshot(panes, now_ms),
-            Message::HerdrDisconnected => {
-                self.herdr_panes.clear();
-                self.sessions.retain(|k, _| k.source != Source::Herdr);
+            Message::WorkspaceEvent(w, p) => self.on_pane(w, p, now_ms),
+            Message::WorkspaceSnapshot(w, panes) => self.on_snapshot(w, panes, now_ms),
+            Message::WorkspaceDisconnected(w) => {
+                self.panes.retain(|(pw, _), _| *pw != w);
+                self.sessions.retain(|k, _| k.source != Source::from(w));
             }
             Message::DismissAll => {
                 self.dismiss_all();
@@ -81,7 +81,7 @@ impl Core {
                 self.last_wake = None;
             }
             // A running blink keeps its timeline; frames pick up the new settings.
-            // Herdr ownership applies to hook events from now on, not retroactively.
+            // Workspace ownership applies to hook events from now on, not retroactively.
             Message::SetConfig(c) => {
                 self.config = Config {
                     light: c.light.clamped(),
@@ -245,8 +245,8 @@ impl Core {
             }
             HookKind::Status(s) => s,
         };
-        if self.owned_by_herdr(ev.herdr_pane.as_deref()) {
-            // Herdr reports this session; drop any row the hook made before Herdr confirmed it.
+        if self.owned_by_workspace(&ev.workspaces) {
+            // A workspace manager reports this session; drop any row the hook made before it confirmed it.
             self.sessions.remove(&key);
             return;
         }
@@ -255,23 +255,21 @@ impl Core {
         } else {
             ev.project
         };
-        self.upsert(key, name, "claude".to_string(), status, ev.herdr_pane, now);
+        self.upsert(key, name, "claude".to_string(), status, ev.workspaces, now);
     }
 
-    /// The ownership rule: Herdr owns a Claude session running in one of its
-    /// panes, but only if Herdr is enabled and confirms an agent in that pane.
-    fn owned_by_herdr(&self, pane: Option<&str>) -> bool {
-        let Some(pane) = pane else { return false };
-        self.config.herdr_enabled
-            && self
-                .herdr_panes
-                .get(pane)
-                .is_some_and(|p| p.agent.is_some())
+    /// The ownership rule: a workspace manager owns a Claude session running in
+    /// one of its terminals, if that manager is enabled and confirms an agent there.
+    fn owned_by_workspace(&self, workspaces: &[(Workspace, String)]) -> bool {
+        workspaces.iter().any(|(w, id)| {
+            self.config.workspace_enabled(*w)
+                && self.panes.get(&(*w, id.clone())).is_some_and(|p| p.agent.is_some())
+        })
     }
 
-    fn on_herdr_pane(&mut self, p: HerdrPane, now: u64) {
+    fn on_pane(&mut self, w: Workspace, p: HerdrPane, now: u64) {
         let key = SessionKey {
-            source: Source::Herdr,
+            source: Source::from(w),
             id: p.pane_id.clone(),
         };
         let status = match (&p.agent, p.status) {
@@ -285,24 +283,25 @@ impl Core {
             (Some(_), HerdrStatus::Done) => Some(Status::Done),
         };
         if let (Some(status), Some(agent)) = (status, p.agent.clone()) {
-            self.upsert(key, p.name.clone(), agent, status, None, now);
+            self.upsert(key, p.name.clone(), agent, status, Vec::new(), now);
         }
-        if p.agent.is_some() && self.config.herdr_enabled {
-            // Herdr now confirms this pane: it takes over Claude rows bound to it.
-            let pane = Some(p.pane_id.as_str());
+        if p.agent.is_some() && self.config.workspace_enabled(w) {
+            // The manager now confirms this terminal: it takes over Claude rows bound to it.
+            let id = (w, p.pane_id.clone());
             self.sessions
-                .retain(|k, s| !(k.source == Source::Claude && s.herdr_pane.as_deref() == pane));
+                .retain(|k, s| !(k.source == Source::Claude && s.workspaces.contains(&id)));
         }
-        self.herdr_panes.insert(p.pane_id.clone(), p);
+        self.panes.insert((w, p.pane_id.clone()), p);
     }
 
-    fn on_herdr_snapshot(&mut self, panes: Vec<HerdrPane>, now: u64) {
-        self.herdr_panes.clear();
+    fn on_snapshot(&mut self, w: Workspace, panes: Vec<HerdrPane>, now: u64) {
+        self.panes.retain(|(pw, _), _| *pw != w);
         let present: Vec<String> = panes.iter().map(|p| p.pane_id.clone()).collect();
+        let source = Source::from(w);
         self.sessions
-            .retain(|k, _| k.source != Source::Herdr || present.contains(&k.id));
+            .retain(|k, _| k.source != source || present.contains(&k.id));
         for p in panes {
-            self.on_herdr_pane(p, now);
+            self.on_pane(w, p, now);
         }
     }
 
@@ -314,7 +313,7 @@ impl Core {
         name: String,
         agent: String,
         status: Status,
-        herdr_pane: Option<String>,
+        workspaces: Vec<(Workspace, String)>,
         now: u64,
     ) {
         let entered = !matches!(self.sessions.get(&key), Some(s) if s.status == status);
@@ -338,7 +337,7 @@ impl Core {
                     since_ms: now,
                     last_seen_ms: now,
                     acknowledged: false,
-                    herdr_pane,
+                    workspaces,
                 };
                 self.sessions.insert(key, s);
             }
