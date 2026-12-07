@@ -1,0 +1,10 @@
+[package]
+name = "luxafor-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+hidapi = "2"
+
+[workspace]
