@@ -14,9 +14,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let wsl: Vec<String> = args.windows(2).filter(|w| w[0] == "--wsl").map(|w| w[1].clone()).collect();
     match args.first().map(String::as_str) {
-        Some("install-hooks") => hooks(Action::Install, &wsl),
-        Some("remove-hooks") => hooks(Action::Remove, &wsl),
-        Some("check-hooks") => hooks(Action::Check, &wsl),
+        Some("install-hooks") => hooks(Action::Install, &wsl, hook_binary(&args)),
+        Some("remove-hooks") => hooks(Action::Remove, &wsl, hook_binary(&args)),
+        Some("check-hooks") => hooks(Action::Check, &wsl, hook_binary(&args)),
         Some("run") => {
             let flag = |f: &str| args.iter().any(|a| a == f);
             let machines = if flag("--this-computer") { Machines::ThisComputer } else { Machines::All };
@@ -30,24 +30,36 @@ fn state_name(s: HookState) -> String {
     serde_json::to_value(s).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
 }
 
-/// Native command: the aitl-hook binary next to this one. Forward slashes and
-/// no quotes (when the path has no spaces) work in both sh and PowerShell.
-fn native_command(s: HookState) -> String {
-    let exe = std::env::current_exe().expect("current exe");
-    let hook = exe.with_file_name(if cfg!(windows) { "aitl-hook.exe" } else { "aitl-hook" });
-    let path = hook.display().to_string().replace('\\', "/");
+/// `--hook-binary <path>`: use the app binary (`<path> hook <state>`) instead of `aitl-hook`.
+fn hook_binary(args: &[String]) -> Option<String> {
+    args.windows(2).find(|w| w[0] == "--hook-binary").map(|w| w[1].clone())
+}
+
+/// Native command: the aitl-hook binary next to this one, or the app binary in
+/// hook mode. Forward slashes and no quotes (when the path has no spaces) work
+/// in both sh and PowerShell.
+fn native_command(s: HookState, app: Option<&str>) -> String {
+    let (exe, sub) = match app {
+        Some(a) => (std::path::PathBuf::from(a), "hook "),
+        None => {
+            let me = std::env::current_exe().expect("current exe");
+            (me.with_file_name(if cfg!(windows) { "aitl-hook.exe" } else { "aitl-hook" }), "")
+        }
+    };
+    let path = exe.display().to_string().replace('\\', "/");
     let path = if path.contains(' ') { format!("\"{path}\"") } else { path };
-    format!("{path} {} {}", state_name(s), merge::MARKER)
+    format!("{path} {sub}{} {}", state_name(s), merge::MARKER)
 }
 
 fn wsl_command(s: HookState) -> String {
     format!("~/.config/aitl/hook {} {}", state_name(s), merge::MARKER)
 }
 
-fn hooks(action: Action, wsl: &[String]) {
+fn hooks(action: Action, wsl: &[String], app: Option<String>) {
     if wsl.is_empty() {
         let loc = locations::native();
-        println!("{} -> {:?}", loc.settings_path().display(), apply(&loc, action, &merge::desired_hooks(native_command)));
+        let desired = merge::desired_hooks(|s| native_command(s, app.as_deref()));
+        println!("{} -> {:?}", loc.settings_path().display(), apply(&loc, action, &desired));
         return;
     }
     #[cfg(windows)]
