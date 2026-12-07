@@ -47,3 +47,14 @@ Run with `aitl-dev install-hooks` / `--wsl Ubuntu`, then `aitl-dev run --herdr -
 | This computer only | Windows terminal + the 4 WSL sessions; all Mac sessions hidden |
 | Hooks removed afterwards | settings.json byte-identical to the backup |
 | macOS | Pending (Step 6) |
+
+## Plan 4a checks (the running app, 7 Dec 2026)
+
+| Check | Windows 11 + WSL2 | macOS 26 |
+|---|---|---|
+| Tray / menu-bar dot follows the headline; menu items | ✓ | ✓ (no Dock icon) |
+| Popover placement and material | ✓ above the icon (next to the overflow flyout while unpinned), dark mode, sized to content | ✓ below the dot, Liquid Glass, over full-screen apps, no focus steal |
+| Contents (Herdr app all machines, hooks deduped) | ✓ "wsl-ubuntu · …" sessions | ✓ |
+| Luxafor behaviour, dismiss, replug | ✓ | ✓ |
+| Build fixes | — | two macro scoping fixes for `tauri-nspanel` |
+| Final-review fixes (Quit turns light off, Alt+F4 hides, no console flash, silent-replug recovery) | pending a quick re-check | Quit/Show-sessions placement covered by the Mac check |
