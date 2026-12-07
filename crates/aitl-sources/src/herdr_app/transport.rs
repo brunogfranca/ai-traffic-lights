@@ -68,20 +68,21 @@ impl HerdrTransport for PipeTransport {
         use std::io::{BufRead, BufReader, Write};
         use std::sync::mpsc;
         let stream = Stream::connect(self.name.as_str().to_ns_name::<GenericNamespaced>()?)?;
-        // `split` gives independent read and write halves for the two threads.
-        let (recv, mut send) = stream.split();
+        // `&Stream` reads and writes, so one shared stream serves both threads.
+        let reader = std::sync::Arc::new(stream);
+        let writer = reader.clone();
         let (tx, to_write) = mpsc::channel::<String>();
         let (from_read, rx) = mpsc::channel::<String>();
         std::thread::spawn(move || {
+            let mut w: &Stream = &writer;
             for line in to_write {
-                if writeln!(send, "{line}").and_then(|_| send.flush()).is_err() {
+                if writeln!(w, "{line}").and_then(|_| w.flush()).is_err() {
                     break;
                 }
             }
-            // Dropping `send` closes our side; the reader then ends too.
         });
         std::thread::spawn(move || {
-            for line in BufReader::new(recv).lines() {
+            for line in BufReader::new(&*reader).lines() {
                 let Ok(line) = line else { return };
                 if from_read.send(line).is_err() {
                     return;
