@@ -186,12 +186,11 @@ Transport per host (decision: *builder's call on exact framing*, newline-delimit
 
 ## 7. Settings
 
-- Clicking the icon: *Show sessions* / *Dismiss all*
-- Sources: Herdr on/off; Claude Code locations (per OS / per WSL distro) with Install / Repair / Remove hooks
-- Light: per state (needs you, done, working) a mode — Blink then dim / Blink then off / Dim / Off; **Max brightness** and **Dimmed brightness** sliders (defaults 100% / 15%); test button; connection status
-- Start at login
-- Updates: check automatically (on), check now
-- About / version
+One window with a sidebar and three panes (mockups: https://claude.ai/artifact/6SeGUsiGuWHS1yJh9GJ1DX#settings).
+
+- **General:** Clicking the icon (*Show sessions* / *Dismiss all*; note that right-click always opens the menu) · Start at login · Install updates automatically · version, update status, Check now.
+- **Sources:** Herdr on/off with connection status (and which WSL distro on Windows) · Claude Code hooks, one row per location (macOS; or Windows plus each WSL distro) with status *Installed* / *Not installed* / *Needs repair* and the matching Install / Repair / Remove button.
+- **Light:** device name, status and Test button · **Max brightness** and **Dimmed brightness** sliders (defaults 100% / 15%) · "What each status does": a mode menu per state (Needs you, Done, Working) with *Blink, then dim* / *Blink, then off* / *Dim* / *Off*. With no light connected the pane says so and disables the controls.
 
 ## 8. Delivery plan shape (for the implementation plan)
 
