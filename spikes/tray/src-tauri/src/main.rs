@@ -40,24 +40,67 @@ fn apply_material(w: &WebviewWindow) {
     }
 }
 
-/// macOS: let the popover appear over full-screen apps and on every Space.
-/// Tauri's own setting only adds CanJoinAllSpaces; full screen also needs
-/// FullScreenAuxiliary and a level above normal windows.
+// macOS: the popover becomes a non-activating NSPanel, which (unlike a plain
+// window with FullScreenAuxiliary, tried first) can appear over another app's
+// full-screen Space.
 #[cfg(target_os = "macos")]
-fn float_over_fullscreen(w: &WebviewWindow) {
-    use objc2_app_kit::{NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior};
-    let Ok(ptr) = w.ns_window() else { return println!("ns_window unavailable") };
-    // SAFETY: Tauri hands out the live NSWindow; setup runs on the main thread.
-    let win: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
-    let behaviour = win.collectionBehavior()
-        | NSWindowCollectionBehavior::CanJoinAllSpaces
-        | NSWindowCollectionBehavior::FullScreenAuxiliary;
-    win.setCollectionBehavior(behaviour);
-    win.setLevel(NSStatusWindowLevel);
-    println!("float_over_fullscreen: behaviour={:?} level={}", win.collectionBehavior(), win.level());
+tauri_nspanel::tauri_panel! {
+    panel!(PopoverPanel {
+        config: {
+            can_become_key_window: true,
+            is_floating_panel: true
+        }
+    })
+
+    panel_event!(PopoverEvents {
+        window_did_resign_key(notification: &NSNotification) -> ()
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn make_panel(w: &WebviewWindow, hidden_at: Arc<AtomicU64>) {
+    use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt};
+    let panel = w.to_panel::<PopoverPanel>().expect("to_panel");
+    panel.set_level(PanelLevel::Status.value());
+    panel
+        .add_style_mask(StyleMask::empty().nonactivating_panel().into())
+        .expect("nonactivating style");
+    panel.set_collection_behavior(CollectionBehavior::new().full_screen_auxiliary().can_join_all_spaces().into());
+    let handler = PopoverEvents::new();
+    let app = w.app_handle().clone();
+    handler.window_did_resign_key(move |_| {
+        if let Ok(p) = app.get_webview_panel("popover") {
+            if p.is_visible() {
+                p.hide();
+                hidden_at.store(now_ms(), Ordering::SeqCst);
+                println!("panel resigned key -> hidden");
+            }
+        }
+    });
+    panel.set_event_handler(Some(handler.as_ref()));
+    std::mem::forget(handler); // keep the delegate alive for the app's lifetime (spike)
+    println!("make_panel: done");
 }
 
 fn toggle(w: &WebviewWindow, hidden_at: &AtomicU64) {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::ManagerExt;
+        if let Ok(p) = w.app_handle().get_webview_panel("popover") {
+            if p.is_visible() {
+                p.hide();
+                return;
+            }
+            let since_hide = now_ms().saturating_sub(hidden_at.load(Ordering::SeqCst));
+            if since_hide < REOPEN_GUARD_MS {
+                println!("guard: ignored reopen {since_hide} ms after hide");
+                return;
+            }
+            println!("move_window_constrained -> {:?}", w.move_window_constrained(Position::TrayCenter));
+            p.show_and_make_key();
+            return;
+        }
+    }
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
         return;
@@ -77,16 +120,17 @@ fn toggle(w: &WebviewWindow, hidden_at: &AtomicU64) {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_nspanel_plugin())
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory); // no Dock icon
 
             let popover = app.get_webview_window("popover").expect("popover window");
+            let hidden_at = Arc::new(AtomicU64::new(0));
             apply_material(&popover);
             #[cfg(target_os = "macos")]
-            float_over_fullscreen(&popover);
+            make_panel(&popover, hidden_at.clone());
 
-            let hidden_at = Arc::new(AtomicU64::new(0));
             let h = hidden_at.clone();
             let p = popover.clone();
             popover.on_window_event(move |e| {
@@ -159,4 +203,14 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("run tray spike");
+}
+
+/// tauri-nspanel's plugin on macOS; a no-op plugin elsewhere.
+#[cfg(target_os = "macos")]
+fn tauri_nspanel_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri_nspanel::init()
+}
+#[cfg(not(target_os = "macos"))]
+fn tauri_nspanel_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("nspanel-noop").build()
 }
