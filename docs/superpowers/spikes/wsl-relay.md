@@ -30,4 +30,18 @@ One-way delivery is ≤ half the RTT: far under the 100 ms target, and nowhere n
 - Events: `events.subscribe` with `{"subscriptions": [...]}`; envelope `{"event": <kind>, "data": {...}}`.
   - **`pane.agent_status_changed` requires a `pane_id`**: there is no global status stream. Subscribe to `pane.created`, `pane.closed` and `pane.agent_detected` globally (no pane id needed), and add a per-pane status subscription for every agent pane (from `agent.list` and from `pane.agent_detected`).
 
-Herdr live test: pending (owner starts Herdr and runs Claude in a pane).
+## Herdr live test (owner-run, 6 Dec 2026)
+
+Claude in a Herdr pane (`w5:p1`); relay started after the pane existed. `agent.list` snapshot included the pane, `agent_status`, `workspace_id`, `tab_id` and `agent_session.value` = **Claude's own session id** (`source: "herdr:claude"`). Two `events.subscribe` calls (global + per pane) each answered `{"result":{"type":"subscription_started"}}`, then streamed events:
+
+`{"event":"pane.agent_status_changed","data":{"agent":"claude","agent_status":"working","pane_id":"w5:p1","workspace_id":"w5"}}`
+
+| Owner action | Herdr events |
+|---|---|
+| Prompt, watched it finish | working → idle |
+| Permission prompt, waited, answered, finished (watching) | working → **blocked** → working → idle |
+| Prompt, switched to another pane until it finished | working → **done** (and stays `done` after focusing back; `agent.list` shows `done`, `focused: true`, `completion_seq` 13) |
+
+**Herdr semantics:** `done` means "finished while unseen"; finishing while you watch goes straight to `idle`. That matches the core (Done = green; Idle ends the session). Consequence, for Plan 3 to note: in Herdr mode a session you watched finish doesn't blink green, while a plain hook-driven Claude session always does.
+
+Not tested: a pane created after the relay started (needs the `pane.agent_detected` → add a per-pane subscription path); hook lines carrying `HERDR_PANE_ID` from inside a pane (the pane's Claude used the owner's real settings, not the spike hook; Herdr's own installed hook relies on the same variables, so they are present).
