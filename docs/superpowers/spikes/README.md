@@ -31,4 +31,7 @@ Run with `aitl-dev install-hooks` / `--wsl Ubuntu`, then `aitl-dev run --herdr -
 | Herdr through the relay | Snapshot + per-pane status events. **Bug found and fixed:** real Herdr closes a connection after a one-off reply; the session now subscribes on a separate long-lived connection |
 | Native Windows Claude | **Not tested** (owner has Claude only in WSL). Which shell runs hooks on Windows is still unknown; commands use forward slashes and no quotes so sh and PowerShell both work |
 | WSL shutdown mid-run / never booting WSL | **Not tested**: `wsl --shutdown` would kill the Claude session running the check. Do it from a Windows terminal without a WSL Claude session |
-| macOS | Pending (Step 6) |
+| macOS: Claude in a terminal | Tracked through hooks (working → done, blinks, session end turns it off) |
+| macOS: Herdr | **No Herdr server on the Mac.** The owner uses the **Herdr desktop app**, whose terminals set only `HC_SCOPE`, `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` (`~/.local/state/herdr-core/default/default.sock`), no `herdr` CLI, no `~/.config/herdr/herdr.sock`, no `HERDR_PANE_ID`. Sessions there are tracked by hooks, with no double counting |
+
+**Finding (7 Dec 2026):** the Herdr integration targets the `herdr` CLI workspace server (documented socket API). The Herdr desktop app's own terminal layer ("herdr-core") is undocumented (herdr.dev docs cover only the CLI). Desktop-app-only users, including the owner, are fully covered by Claude hooks. Proposed: keep the CLI integration; the wizard's "Do you use Herdr?" step detects a running Herdr server; ask the Herdr developers about a public agent-status API in the desktop app.
