@@ -15,8 +15,9 @@ pub fn backoff(attempt: u32) -> Duration {
 /// A session that lasted this long counts as healthy: the next retry starts fast again.
 const HEALTHY: Duration = Duration::from_secs(30);
 
-/// Runs Herdr sessions until `stop`. Sends `HerdrDisconnected` once per lost
-/// session (never while Herdr was simply not running). `sleep` is injected for tests.
+/// Runs Herdr sessions until `stop`. Sends `HerdrDisconnected` once when a lost
+/// session can't be re-established (never while Herdr was simply not running).
+/// `sleep` is injected for tests.
 pub fn supervise(
     mut make: impl FnMut() -> Box<dyn HerdrTransport>,
     out: Sender<Message>,
@@ -24,18 +25,26 @@ pub fn supervise(
     sleep: impl Fn(Duration),
 ) {
     let mut attempt = 0;
+    // After a lost session we wait for the next attempt: if Herdr is back, its
+    // snapshot reconciles rows (keeping dismissals, so nothing re-blinks); only
+    // if that attempt fails do we tell the core Herdr is gone.
+    let mut lost = false;
     while !stop.load(Ordering::SeqCst) {
         let started = Instant::now();
         let mut transport = make();
         match run_session(transport.as_mut(), &out, &stop) {
             SessionEnd::Stopped => return,
             SessionEnd::Lost => {
-                let _ = out.send(Message::HerdrDisconnected);
+                lost = true;
                 if started.elapsed() >= HEALTHY {
                     attempt = 0;
                 }
             }
-            SessionEnd::Failed(_) => {}
+            SessionEnd::Failed(_) => {
+                if std::mem::take(&mut lost) {
+                    let _ = out.send(Message::HerdrDisconnected);
+                }
+            }
         }
         if stop.load(Ordering::SeqCst) {
             return;

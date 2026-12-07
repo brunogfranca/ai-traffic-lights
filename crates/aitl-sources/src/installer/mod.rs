@@ -69,6 +69,9 @@ pub fn apply(loc: &Location, action: Action, desired: &Value) -> Result<HookStat
 }
 
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    // Follow a symlink (e.g. settings.json kept in a dotfiles repo) so the link survives.
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = resolved.as_path();
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

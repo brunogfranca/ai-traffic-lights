@@ -166,3 +166,54 @@ fn install_then_remove_restores_the_original_bytes_and_key_order() {
     apply(&Location::Native(p.clone()), Action::Remove, &desired()).unwrap();
     assert_eq!(std::fs::read_to_string(&p).unwrap(), original);
 }
+
+#[cfg(unix)]
+#[test]
+fn wsl_hook_script_handles_large_stdin() {
+    use std::io::{BufRead, Write};
+    use std::process::{Command, Stdio};
+    let home = dir("bigstdin");
+    let script = home.join("hook");
+    std::fs::write(&script, aitl_sources::installer::WSL_HOOK_SH).unwrap();
+    std::fs::create_dir_all(home.join(".cache/aitl")).unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(home.join(".cache/aitl/hook.sock")).unwrap();
+    let big = format!(r#"{{"session_id":"big","cwd":"/x/p","tool_response":"{}"}}"#, "y".repeat(300_000));
+    let mut c = Command::new("sh").arg(&script).arg("working").env("HOME", &home)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    c.stdin.take().unwrap().write_all(big.as_bytes()).unwrap();
+    assert!(c.wait_with_output().unwrap().status.success());
+    // Don't hang if no line was sent: poll for up to 3 s.
+    listener.set_nonblocking(true).unwrap();
+    let start = std::time::Instant::now();
+    let conn = loop {
+        match listener.accept() {
+            Ok((c, _)) => break c,
+            Err(_) if start.elapsed() < std::time::Duration::from_secs(3) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Err(e) => panic!("no hook line arrived for a large stdin: {e}"),
+        }
+    };
+    conn.set_nonblocking(false).unwrap();
+    let mut line = String::new();
+    std::io::BufReader::new(conn).read_line(&mut line).unwrap();
+    assert_eq!(aitl_sources::wire::decode(&line).unwrap().session_id, "big");
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_settings_stay_a_symlink() {
+    let d = dir("symlink");
+    let real = d.join("dotfiles-settings.json");
+    std::fs::write(&real, "{}").unwrap();
+    let link = d.join("settings.json");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    apply(&Location::Native(link.clone()), Action::Install, &desired()).unwrap();
+    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "link kept");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&real).unwrap()).unwrap();
+    assert_eq!(status(&v, &desired()), HookStatus::Installed, "real file updated");
+}
+
+#[test]
+fn embedded_scripts_have_unix_line_endings() {
+    assert!(!aitl_sources::installer::WSL_HOOK_SH.contains('\r'));
+    assert!(!aitl_sources::wsl::mux::RELAY_PY.contains('\r'));
+}

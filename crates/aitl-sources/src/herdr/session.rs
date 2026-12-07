@@ -45,7 +45,10 @@ enum Event {
 struct State {
     names: HashMap<String, String>,
     subscribed: HashSet<String>,
-    conns: Vec<Sender<String>>, // index = connection id; kept so connections stay open
+    /// index = connection id; `None` once released (dropping the sender closes it).
+    conns: Vec<Option<Sender<String>>>,
+    /// pane id -> its status-subscription connection id
+    pane_conn: HashMap<String, usize>,
     events_tx: Sender<Event>,
 }
 
@@ -63,7 +66,18 @@ impl State {
             let id = self.conns.len();
             let _ = c.tx.send(protocol::subscribe_pane(&format!("pane-{id}"), pane_id));
             forward(id, c.rx, self.events_tx.clone());
-            self.conns.push(c.tx);
+            self.conns.push(Some(c.tx));
+            self.pane_conn.insert(pane_id.to_string(), id);
+        }
+    }
+
+    /// Closes the status connection of a pane that went away.
+    fn release(&mut self, pane_id: &str) {
+        self.subscribed.remove(pane_id);
+        if let Some(id) = self.pane_conn.remove(pane_id) {
+            if let Some(slot) = self.conns.get_mut(id) {
+                *slot = None;
+            }
         }
     }
 }
@@ -78,7 +92,7 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
     if main.tx.send(protocol::agent_list("list")).is_err() {
         return SessionEnd::Failed("main connection closed".into());
     }
-    let mut st = State { names: HashMap::new(), subscribed: HashSet::new(), conns: vec![main.tx], events_tx };
+    let mut st = State { names: HashMap::new(), subscribed: HashSet::new(), conns: vec![Some(main.tx)], pane_conn: HashMap::new(), events_tx };
     let mut got_list = false;
     let mut main_id: Option<usize> = None; // the global subscription connection
 
@@ -107,7 +121,7 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
                         let id = st.conns.len();
                         let _ = c.tx.send(protocol::subscribe_global("global"));
                         forward(id, c.rx, st.events_tx.clone());
-                        st.conns.push(c.tx);
+                        st.conns.push(Some(c.tx));
                         main_id = Some(id);
                     }
                     Err(e) => return SessionEnd::Failed(format!("global subscription: {e}")),
@@ -136,7 +150,7 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
             }
             Incoming::PaneClosed(pane_id) => {
                 let name = st.names.remove(&pane_id).unwrap_or_else(|| pane_id.clone());
-                st.subscribed.remove(&pane_id);
+                st.release(&pane_id);
                 let _ = out.send(Message::HerdrEvent(HerdrPane { pane_id, name, agent: None, status: HerdrStatus::Idle }));
             }
             Incoming::AgentList(_) | Incoming::SubscriptionStarted | Incoming::Other => {}

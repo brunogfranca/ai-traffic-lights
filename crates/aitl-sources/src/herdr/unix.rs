@@ -28,9 +28,12 @@ impl HerdrTransport for UnixTransport {
         std::thread::spawn(move || {
             for line in to_write {
                 if writeln!(writer, "{line}").is_err() {
-                    return;
+                    break;
                 }
             }
+            // The Conn was dropped (or the socket broke): close both directions,
+            // which also ends the reader thread.
+            let _ = writer.shutdown(std::net::Shutdown::Both);
         });
         std::thread::spawn(move || {
             for line in BufReader::new(stream).lines() {

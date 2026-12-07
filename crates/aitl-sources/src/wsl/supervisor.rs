@@ -17,12 +17,24 @@ pub fn plan(selected: &[String], running: &[String], active: &[String]) -> Relay
     }
 }
 
+/// A relay may (re)start only while its distro is running: launching
+/// `wsl.exe -d` for a stopped distro would boot it.
+pub fn may_launch(distro: &str, running: &[String]) -> bool {
+    running.iter().any(|d| d == distro)
+}
+
+/// Herdr runs in one distro only (the first selected): several distros would
+/// overwrite each other's Herdr rows and pane ids can collide.
+pub fn herdr_distro(selected: &[String]) -> Option<&str> {
+    selected.first().map(String::as_str)
+}
+
 #[cfg(windows)]
 pub use windows_impl::supervise_wsl;
 
 #[cfg(windows)]
 mod windows_impl {
-    use super::plan;
+    use super::{herdr_distro, may_launch, plan};
     use crate::herdr::session::{run_session, SessionEnd};
     use crate::herdr::supervisor::backoff;
     use crate::wire::decode;
@@ -31,6 +43,7 @@ mod windows_impl {
     use aitl_core::Message;
     use std::collections::HashMap;
     use std::os::windows::process::CommandExt;
+    use std::process::Child;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::Sender;
     use std::sync::{Arc, Mutex};
@@ -39,47 +52,74 @@ mod windows_impl {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const POLL: Duration = Duration::from_secs(30);
 
+    /// A running relay thread: `stop` asks it to end, `exited` says it has.
+    struct Relay {
+        stop: Arc<AtomicBool>,
+        exited: Arc<AtomicBool>,
+    }
+
     /// Every 30 s: list running distros and start/stop relays to match `selected`.
-    /// `herdr` says whether Herdr sessions should run through each relay.
+    /// `herdr` says whether Herdr sessions run (only in the first selected distro).
     pub fn supervise_wsl(selected: Arc<Mutex<Vec<String>>>, herdr: Arc<AtomicBool>, out: Sender<Message>, stop: Arc<AtomicBool>) {
-        let mut active: HashMap<String, Arc<AtomicBool>> = HashMap::new();
+        let mut active: HashMap<String, Relay> = HashMap::new();
         while !stop.load(Ordering::SeqCst) {
+            // A relay thread that ended (its distro stopped) can be started again later.
+            active.retain(|_, r| !r.exited.load(Ordering::SeqCst));
             let running = list_running().unwrap_or_default();
             let sel = selected.lock().map(|s| s.clone()).unwrap_or_default();
             let names: Vec<String> = active.keys().cloned().collect();
             let p = plan(&sel, &running, &names);
             for d in p.stop {
-                if let Some(flag) = active.remove(&d) {
-                    flag.store(true, Ordering::SeqCst);
+                if let Some(r) = active.remove(&d) {
+                    r.stop.store(true, Ordering::SeqCst);
                 }
             }
             for d in p.start {
-                let flag = Arc::new(AtomicBool::new(false));
-                active.insert(d.clone(), flag.clone());
+                let relay = Relay { stop: Arc::new(AtomicBool::new(false)), exited: Arc::new(AtomicBool::new(false)) };
+                let (st, ex) = (relay.stop.clone(), relay.exited.clone());
+                let use_herdr = herdr_distro(&sel) == Some(d.as_str());
+                active.insert(d.clone(), relay);
                 let (out, herdr) = (out.clone(), herdr.clone());
-                std::thread::spawn(move || run_distro(d, herdr, out, flag));
+                std::thread::spawn(move || {
+                    run_distro(&d, use_herdr, herdr, out, st);
+                    ex.store(true, Ordering::SeqCst);
+                });
             }
-            // Sleep in short steps so `stop` is noticed quickly.
-            for _ in 0..(POLL.as_millis() / 200) {
-                if stop.load(Ordering::SeqCst) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(200));
-            }
+            sleep_until(POLL, || stop.load(Ordering::SeqCst));
         }
-        for flag in active.values() {
-            flag.store(true, Ordering::SeqCst);
+        for r in active.values() {
+            r.stop.store(true, Ordering::SeqCst);
         }
     }
 
-    /// Keeps one relay alive for `distro` until `stop`; forwards hooks and runs Herdr sessions.
-    fn run_distro(distro: String, herdr: Arc<AtomicBool>, out: Sender<Message>, stop: Arc<AtomicBool>) {
+    /// Sleeps up to `d` in 200 ms steps; returns early once `done()` is true.
+    fn sleep_until(d: Duration, mut done: impl FnMut() -> bool) {
+        let steps = (d.as_millis() / 200).max(1);
+        for _ in 0..steps {
+            if done() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    fn exited(child: &mut Child) -> bool {
+        !matches!(child.try_wait(), Ok(None))
+    }
+
+    /// Keeps one relay alive for `distro` until `stop` or until the distro stops
+    /// running (then returns, so it is never booted). Forwards hooks and, if
+    /// `use_herdr`, runs Herdr sessions while `herdr` is on.
+    fn run_distro(distro: &str, use_herdr: bool, herdr: Arc<AtomicBool>, out: Sender<Message>, stop: Arc<AtomicBool>) {
         let mut attempt = 0;
         while !stop.load(Ordering::SeqCst) {
+            if !may_launch(distro, &list_running().unwrap_or_default()) {
+                return;
+            }
             let mut cmd = std::process::Command::new("wsl.exe");
-            cmd.args(launcher_args(&distro)).creation_flags(CREATE_NO_WINDOW);
+            cmd.args(launcher_args(distro)).creation_flags(CREATE_NO_WINDOW);
             let Ok((mut mux, mut child)) = spawn_relay(cmd) else {
-                std::thread::sleep(backoff(attempt));
+                sleep_until(backoff(attempt), || stop.load(Ordering::SeqCst));
                 attempt += 1;
                 continue;
             };
@@ -96,9 +136,10 @@ mod windows_impl {
                     });
                 }
                 let mut herdr_attempt = 0;
-                while !stop.load(Ordering::SeqCst) && matches!(child.try_wait(), Ok(None)) {
-                    if !herdr.load(Ordering::SeqCst) {
-                        std::thread::sleep(Duration::from_millis(500));
+                let mut lost = false;
+                while !stop.load(Ordering::SeqCst) && !exited(&mut child) {
+                    if !use_herdr || !herdr.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(200));
                         continue;
                     }
                     // The session stops when the app stops this relay or Herdr is turned off.
@@ -116,20 +157,29 @@ mod windows_impl {
                     session_stop.store(true, Ordering::SeqCst);
                     match end {
                         SessionEnd::Stopped => continue, // re-checks `stop` and `herdr` above
+                        // Like the Unix supervisor: only report Herdr gone if reconnecting fails.
                         SessionEnd::Lost => {
-                            let _ = out.send(Message::HerdrDisconnected);
+                            lost = true;
                             herdr_attempt = 0;
                         }
-                        SessionEnd::Failed(_) => {}
+                        SessionEnd::Failed(_) => {
+                            if std::mem::take(&mut lost) {
+                                let _ = out.send(Message::HerdrDisconnected);
+                            }
+                        }
                     }
-                    std::thread::sleep(backoff(herdr_attempt));
+                    // Wake early if stopping or the relay died, so hooks aren't lost for long.
+                    sleep_until(backoff(herdr_attempt), || stop.load(Ordering::SeqCst) || exited(&mut child));
                     herdr_attempt += 1;
+                }
+                if lost {
+                    let _ = out.send(Message::HerdrDisconnected);
                 }
             }
             let _ = child.kill();
             let _ = child.wait();
             if !stop.load(Ordering::SeqCst) {
-                std::thread::sleep(backoff(attempt));
+                sleep_until(backoff(attempt), || stop.load(Ordering::SeqCst));
                 attempt += 1;
             }
         }
@@ -154,6 +204,18 @@ mod tests {
     fn plan_stops_relays_for_distros_that_stopped_or_were_deselected() {
         let p = plan(&v(&["A"]), &v(&["A", "C"]), &v(&["A", "B", "C"]));
         assert_eq!(p, RelayPlan { start: v(&[]), stop: v(&["B", "C"]) });
+    }
+
+    #[test]
+    fn relay_restarts_only_while_its_distro_runs() {
+        assert!(may_launch("A", &v(&["A"])));
+        assert!(!may_launch("A", &v(&[])), "restarting a stopped distro would boot it");
+    }
+
+    #[test]
+    fn herdr_runs_in_the_first_selected_distro_only() {
+        assert_eq!(herdr_distro(&v(&["A", "B"])), Some("A"));
+        assert_eq!(herdr_distro(&v(&[])), None);
     }
 
     #[test]
