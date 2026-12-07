@@ -57,4 +57,4 @@ Run with `aitl-dev install-hooks` / `--wsl Ubuntu`, then `aitl-dev run --herdr -
 | Contents (Herdr app all machines, hooks deduped) | ✓ "wsl-ubuntu · …" sessions | ✓ |
 | Luxafor behaviour, dismiss, replug | ✓ | ✓ |
 | Build fixes | — | two macro scoping fixes for `tauri-nspanel` |
-| Final-review fixes (Quit turns light off, Alt+F4 hides, no console flash, silent-replug recovery) | pending a quick re-check | Quit/Show-sessions placement covered by the Mac check |
+| Final-review fixes (Quit turns light off, Alt+F4 hides, no console flash, silent-replug recovery) | ✓ (release build; no console noticed) | Quit/Show-sessions placement covered by the Mac check |
