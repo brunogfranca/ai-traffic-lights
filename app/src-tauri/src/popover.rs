@@ -159,7 +159,7 @@ mod mac_panel {
 
 pub fn setup_popover(app: &AppHandle) -> tauri::Result<()> {
     let w = app.get_webview_window(LABEL).ok_or(tauri::Error::WindowNotFound)?;
-    crate::material::apply(&w, Some(18.0), false);
+    crate::material::apply(&w, crate::material::POPOVER);
     #[cfg(target_os = "macos")]
     mac_panel::make_panel(&w);
     let w2 = w.clone();

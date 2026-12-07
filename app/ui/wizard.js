@@ -6,7 +6,7 @@ const { listen } = window.__TAURI__.event;
 const stepEl = document.getElementById("step");
 const back = document.getElementById("back");
 const next = document.getElementById("next");
-let env = null, state = null, index = 0, done = false, drawSeq = 0;
+let env = null, state = null, index = 0, done = false, drawSeq = 0, shownLight = null;
 
 invoke("os_style").then((s) => { if (s) document.documentElement.dataset.os = s; });
 
@@ -17,6 +17,7 @@ async function draw() {
   const seq = ++drawSeq;
   const light = id === "light" ? await invoke("light_status") : "NotConnected";
   if (seq !== drawSeq) return; // a newer step was drawn meanwhile
+  shownLight = id === "light" ? light : null;
   stepEl.innerHTML = renderStep(id, state, env, light);
   const p = progress(env, state, index);
   document.getElementById("bar").style.width = `${p.pct}%`;
@@ -57,6 +58,11 @@ next.addEventListener("click", () => {
   if (index === steps(env, state).length - 1) complete(true);
   else { index += 1; draw(); }
 });
+// On the Light step, notice a light being plugged in (or out).
+setInterval(async () => {
+  if (shownLight === null) return;
+  if ((await invoke("light_status")) !== shownLight) draw();
+}, 1500);
 // Closing early keeps what was chosen so far.
 listen("wizard-closing", () => complete(false));
 

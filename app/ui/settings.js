@@ -1,5 +1,5 @@
 // Settings glue: loads settings, renders the chosen pane, saves every change at once.
-import { renderGeneral, renderSources, renderLight, applyChange, lightPreview } from "./settings-view.js";
+import { renderGeneral, renderSources, renderLight, applyChange, lightPreview, lightKey, focusKey } from "./settings-view.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -7,7 +7,7 @@ const pane = document.getElementById("pane");
 let settings = null;
 let current = "general";
 let version = "";
-let previewColour = null;
+let shownLight = null;
 let drawSeq = 0;
 
 invoke("os_style").then((s) => { if (s) document.documentElement.dataset.os = s; });
@@ -22,10 +22,13 @@ async function draw() {
     const preview = lightPreview(await invoke("current_view"));
     const status = await invoke("light_status");
     if (seq !== drawSeq) return;
-    previewColour = preview.colour;
+    shownLight = lightKey(preview, status);
     html = renderLight(settings, status, preview);
   }
-  if (seq === drawSeq) pane.innerHTML = html; // a newer draw (another tab) wins
+  if (seq !== drawSeq) return; // a newer draw (another tab) wins
+  const focus = focusKey(document.activeElement);
+  pane.innerHTML = html;
+  if (focus) pane.querySelector(focus)?.focus(); // keyboard users keep their place
 }
 
 async function save(field, value) {
@@ -74,11 +77,11 @@ for (const tab of document.querySelectorAll(".tabs button")) {
   });
 }
 
-// The light preview follows what the light shows; redraw when it changes (not mid-drag).
+// The Light pane follows what the light shows and whether it's plugged in (not mid-drag).
 setInterval(async () => {
-  if (current !== "light" || document.hidden || document.activeElement?.type === "range") return;
-  const colour = lightPreview(await invoke("current_view")).colour;
-  if (colour !== previewColour) draw();
+  if (current !== "light" || document.hidden || !document.hasFocus() || document.activeElement?.type === "range") return;
+  const key = lightKey(lightPreview(await invoke("current_view")), await invoke("light_status"));
+  if (key !== shownLight) draw();
 }, 2000);
 
 async function reload() {

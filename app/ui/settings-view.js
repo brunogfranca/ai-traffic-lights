@@ -87,6 +87,19 @@ export function wavePoints(mode) {
   return pts.map(([x, l]) => `${x},${y(l)}`).join(" ");
 }
 
+/** Changes when the light's colour or its connection changes (the Light pane redraws then). */
+export const lightKey = (preview, status) => `${preview.colour}|${status}`;
+
+/** A selector for the same control after a redraw, so keyboard focus can return to it. */
+export function focusKey(el) {
+  const q = (v) => `"${String(v).replace(/["\\]/g, (c) => "\\" + c)}"`;
+  const d = el?.dataset ?? {};
+  if (d.hook) return `[data-hook=${q(d.hook)}]`;
+  if (d.field && d.value !== undefined) return `[data-field=${q(d.field)}][data-value=${q(d.value)}]`;
+  if (d.field) return `[data-field=${q(d.field)}]`;
+  return null;
+}
+
 /** What the light shows now, from the popover's last payload. */
 export function lightPreview(payload) {
   const h = payload?.view?.headline;

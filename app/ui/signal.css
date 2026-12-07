@@ -88,6 +88,10 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .wave polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
 .wave .red { stroke: var(--red); } .wave .green { stroke: var(--green); } .wave .amber { stroke: var(--amber); }
 
+/* macOS: the title bar is an overlay, so the top strip moves the window. */
+.drag { display: none; }
+[data-os="mac"] .drag { display: block; position: fixed; top: 0; left: 0; right: 0; height: 30px; z-index: 10; }
+
 /* Settings window */
 .win { height: 100%; display: flex; flex-direction: column; gap: 18px; padding: 20px 24px 24px; }
 [data-os="mac"] .win { padding-top: 34px; }

@@ -268,7 +268,7 @@ fn main() {
             for label in ["settings", "wizard"] {
                 if let Some(w) = app.get_webview_window(label) {
                     let _ = w.set_theme(Some(tauri::Theme::Dark));
-                    material::apply(&w, None, true);
+                    material::apply(&w, material::SIGNAL);
                 }
             }
             // Closing Settings hides it, so it can be opened again.

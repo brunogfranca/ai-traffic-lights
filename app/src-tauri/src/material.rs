@@ -11,6 +11,19 @@ pub enum Material {
     Solid,
 }
 
+/// How a window wants its material: `radius` rounds the glass; `dark: None` follows
+/// the system's light/dark mode, `Some(true)` forces dark.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Look {
+    pub radius: Option<f64>,
+    pub dark: Option<bool>,
+}
+
+/// The popover follows the system theme (its stylesheet does too).
+pub const POPOVER: Look = Look { radius: Some(18.0), dark: None };
+/// Settings and the wizard: the dark "Signal" look.
+pub const SIGNAL: Look = Look { radius: None, dark: Some(true) };
+
 /// `os_style` is what `popover::os_style` reports: "mac", "win" (Windows 11) or "win10".
 pub fn choose(os_style: &str, macos_major: u32) -> Material {
     match os_style {
@@ -21,9 +34,9 @@ pub fn choose(os_style: &str, macos_major: u32) -> Material {
     }
 }
 
-/// Puts the material behind `w`. `radius` rounds the glass (the popover); `dark`
-/// forces the dark variant (Settings and the wizard use the dark "Signal" look).
-pub fn apply(w: &WebviewWindow, radius: Option<f64>, dark: bool) {
+/// Puts the material behind `w`.
+pub fn apply(w: &WebviewWindow, look: Look) {
+    let Look { radius, dark } = look;
     #[cfg(target_os = "macos")]
     let major = crate::popover::macos_major();
     #[cfg(not(target_os = "macos"))]
@@ -31,7 +44,7 @@ pub fn apply(w: &WebviewWindow, radius: Option<f64>, dark: bool) {
     match choose(crate::popover::os_style(), major) {
         #[cfg(windows)]
         Material::Mica => {
-            let _ = window_vibrancy::apply_mica(w, Some(dark));
+            let _ = window_vibrancy::apply_mica(w, dark);
         }
         #[cfg(target_os = "macos")]
         Material::LiquidGlass => {
@@ -49,15 +62,22 @@ pub fn apply(w: &WebviewWindow, radius: Option<f64>, dark: bool) {
 }
 
 #[cfg(target_os = "macos")]
-fn mac_vibrancy(w: &WebviewWindow, radius: Option<f64>, dark: bool) {
+fn mac_vibrancy(w: &WebviewWindow, radius: Option<f64>, dark: Option<bool>) {
     use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-    let material = if dark { NSVisualEffectMaterial::HudWindow } else { NSVisualEffectMaterial::Popover };
+    let material = if dark == Some(true) { NSVisualEffectMaterial::HudWindow } else { NSVisualEffectMaterial::Popover };
     let _ = apply_vibrancy(w, material, None, radius);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn popover_follows_the_system_theme_signal_windows_are_dark() {
+        assert_eq!(POPOVER.dark, None, "None lets Mica/vibrancy follow light or dark mode");
+        assert_eq!(POPOVER.radius, Some(18.0));
+        assert_eq!(SIGNAL.dark, Some(true));
+    }
 
     #[test]
     fn material_per_platform() {

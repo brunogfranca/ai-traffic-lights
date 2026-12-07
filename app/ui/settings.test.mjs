@@ -1,6 +1,6 @@
 // Run: node app/ui/settings.test.mjs
 import assert from "node:assert/strict";
-import { renderGeneral, renderSources, renderLight, applyChange, wavePoints, lightPreview } from "./settings-view.js";
+import { renderGeneral, renderSources, renderLight, applyChange, wavePoints, lightPreview, lightKey, focusKey } from "./settings-view.js";
 
 const base = () => ({
   version: 1, left_click: "ShowSessions", start_at_login: true, auto_update: true, wizard_done: true,
@@ -87,6 +87,18 @@ const tests = {
     assert.deepEqual(lightPreview({ view: { headline: { AllWorking: { count: 2 } } } }), { colour: "amber", label: "Working" });
     assert.deepEqual(lightPreview({ view: { headline: "AllQuiet" } }), { colour: "grey", label: "All quiet" });
     assert.deepEqual(lightPreview(null), { colour: "grey", label: "All quiet" });
+  },
+  light_key_changes_with_status_or_colour() {
+    const p = lightPreview(null);
+    assert.notEqual(lightKey(p, "NotConnected"), lightKey(p, "Connected"));
+    assert.notEqual(lightKey(p, "Connected"), lightKey(lightPreview({ view: { headline: { YourMove: { name: "x" } } } }), "Connected"));
+  },
+  focus_key_finds_the_same_control_after_redraw() {
+    assert.equal(focusKey({ dataset: { field: "light.done", value: "Dim" } }), '[data-field="light.done"][data-value="Dim"]');
+    assert.equal(focusKey({ dataset: { field: "sources.herdr_app" } }), '[data-field="sources.herdr_app"]');
+    assert.equal(focusKey({ dataset: { hook: "wsl:Ubuntu" } }), '[data-hook="wsl:Ubuntu"]');
+    assert.equal(focusKey({ dataset: {} }), null);
+    assert.equal(focusKey({ dataset: { field: 'a"b' } }), '[data-field="a\\"b"]');
   },
   escapes_distro_names() {
     const html = renderSources(base(), [{ id: "wsl:<b>x", label: "WSL: <b>x", status: "NotInstalled" }], [{ name: "<b>x", running: true }]);
