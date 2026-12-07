@@ -50,11 +50,9 @@ fn toggle(w: &WebviewWindow, hidden_at: &AtomicU64) {
         println!("guard: ignored reopen {since_hide} ms after blur-hide");
         return;
     }
-    #[cfg(target_os = "macos")]
-    let pos = Position::TrayCenter;
-    #[cfg(not(target_os = "macos"))]
-    let pos = Position::TrayBottomCenter;
-    println!("move_window -> {:?}", w.move_window(pos));
+    // TrayCenter sits above a bottom taskbar (flips below a top one); the
+    // constrained variant keeps the window inside the screen.
+    println!("move_window_constrained -> {:?}", w.move_window_constrained(Position::TrayCenter));
     let _ = w.show();
     let _ = w.set_focus();
 }
