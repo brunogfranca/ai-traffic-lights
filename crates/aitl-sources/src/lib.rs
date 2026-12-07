@@ -8,3 +8,5 @@ pub mod herdr;
 pub mod wsl;
 
 pub mod installer;
+
+pub mod hub;

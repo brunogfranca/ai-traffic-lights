@@ -1,0 +1,11 @@
+[package]
+name = "aitl-dev"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Headless harness: run sources -> core and print effects; install/remove hooks."
+
+[dependencies]
+aitl-core = { path = "../aitl-core" }
+aitl-sources = { path = "../aitl-sources" }
+serde_json = "1"
