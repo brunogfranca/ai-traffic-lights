@@ -50,9 +50,12 @@ function hookRow(r) {
   return `<div class="row"><div><b>${esc(r.label)}</b><small><i class="sd ${dot}"></i>${esc(text)}</small></div>${control}</div>`;
 }
 
+const LOADING_ROW = `<div class="row loading" aria-busy="true"><div><span class="skel w40"></span><small>Checking…</small></div><span class="skel btnw"></span></div>`;
+
+/** hookRows / distros are null while they're still being checked (shown as loading rows). */
 export function renderSources(s, hookRows, distros) {
   const src = s.sources;
-  const watch = distros.length
+  const watch = distros?.length
     ? `<section class="card"><h3>WSL distros to watch</h3><div class="chips">` +
       distros.map((d) => `<div class="chip"><div><b>${esc(d.name)}</b><small>${d.running ? "Running" : "Not running"}</small></div>` +
         `${sw(`sources.wsl_distros:${d.name}`, src.wsl_distros.includes(d.name))}</div>`).join("") +
@@ -66,7 +69,8 @@ export function renderSources(s, hookRows, distros) {
         `<select data-field="sources.herdr_app_machines"${src.herdr_app ? "" : " disabled"}>` +
         `${opt("All", "All my Herdr machines", src.herdr_app_machines)}${opt("ThisComputer", "This computer only", src.herdr_app_machines)}</select></div>` +
       row("Herdr (command-line workspace)", sw("sources.herdr_cli", src.herdr_cli))) +
-    card("Claude Code hooks", hookRows.length ? hookRows.map(hookRow).join("") : `<p class="note">Looking for Claude Code…</p>`) +
+    card("Claude Code hooks", hookRows === null ? LOADING_ROW + LOADING_ROW
+      : hookRows.length ? hookRows.map(hookRow).join("") : `<p class="note">Looking for Claude Code…</p>`) +
     `</div>` + watch
   );
 }

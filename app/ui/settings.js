@@ -8,6 +8,8 @@ let settings = null;
 let current = "general";
 let version = "";
 let shownLight = null;
+// Hook rows and distros take a moment (they ask WSL): show the last ones at once, then refresh.
+let hookCache = null, distroCache = null;
 let drawSeq = 0;
 
 invoke("os_style").then((s) => { if (s) document.documentElement.dataset.os = s; });
@@ -15,9 +17,17 @@ invoke("os_style").then((s) => { if (s) document.documentElement.dataset.os = s;
 async function draw() {
   if (!settings) return;
   const seq = ++drawSeq;
+  const focus = focusKey(document.activeElement); // keyboard users keep their place
+  const show = (h) => { pane.innerHTML = h; if (focus) pane.querySelector(focus)?.focus(); };
   let html = "";
   if (current === "general") html = renderGeneral(settings, version);
-  if (current === "sources") html = renderSources(settings, await invoke("hook_rows"), await invoke("wsl_distros"));
+  if (current === "sources") {
+    show(renderSources(settings, hookCache, distroCache)); // at once: cached or loading rows
+    const [rows, distros] = await Promise.all([invoke("hook_rows"), invoke("wsl_distros")]);
+    hookCache = rows; distroCache = distros;
+    if (seq !== drawSeq) return;
+    html = renderSources(settings, rows, distros);
+  }
   if (current === "light") {
     const preview = lightPreview(await invoke("current_view"));
     const status = await invoke("light_status");
@@ -26,9 +36,7 @@ async function draw() {
     html = renderLight(settings, status, preview);
   }
   if (seq !== drawSeq) return; // a newer draw (another tab) wins
-  const focus = focusKey(document.activeElement);
-  pane.innerHTML = html;
-  if (focus) pane.querySelector(focus)?.focus(); // keyboard users keep their place
+  show(html);
 }
 
 async function save(field, value) {

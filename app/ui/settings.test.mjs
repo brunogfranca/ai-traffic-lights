@@ -100,6 +100,17 @@ const tests = {
     assert.equal(focusKey({ dataset: {} }), null);
     assert.equal(focusKey({ dataset: { field: 'a"b' } }), '[data-field="a\\"b"]');
   },
+  sources_shows_loading_rows_while_checking() {
+    const html = renderSources(base(), null, null);
+    assert.match(html, /Herdr app/, "the rest of the pane is there at once");
+    assert.match(html, /<div class="row loading" aria-busy="true">.*Checking…/s);
+    assert.ok(!html.includes("WSL distros to watch"), "no distro strip until we know there are distros");
+    assert.ok(!html.includes("Looking for Claude Code"));
+  },
+  sources_with_rows_has_no_loading_state() {
+    const html = renderSources(base(), [{ id: "native", label: "Windows", status: "Installed" }], []);
+    assert.ok(!html.includes("aria-busy"));
+  },
   escapes_distro_names() {
     const html = renderSources(base(), [{ id: "wsl:<b>x", label: "WSL: <b>x", status: "NotInstalled" }], [{ name: "<b>x", running: true }]);
     assert.ok(!html.includes("<b>x"), html);
