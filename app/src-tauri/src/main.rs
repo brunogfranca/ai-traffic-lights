@@ -1,0 +1,13 @@
+//! AI Traffic Lights app. Also the hook helper: `aitl hook <state> --aitl-v1`.
+
+mod hook_mode;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = hook_mode::hook_mode(&args) {
+        std::process::exit(code);
+    }
+    tauri::Builder::default()
+        .run(tauri::generate_context!())
+        .expect("run AI Traffic Lights");
+}

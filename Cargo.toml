@@ -1,3 +1,5 @@
 [workspace]
-members = ["crates/aitl-core", "crates/aitl-sources", "crates/aitl-dev"]
+members = ["crates/aitl-core", "crates/aitl-sources", "crates/aitl-dev", "app/src-tauri"]
+# The Tauri app needs GTK/WebKit on Linux; it builds and tests on Windows and macOS.
+default-members = ["crates/aitl-core", "crates/aitl-sources", "crates/aitl-dev"]
 resolver = "2"
