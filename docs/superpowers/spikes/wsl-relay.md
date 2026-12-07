@@ -40,8 +40,8 @@ Claude in a Herdr pane (`w5:p1`); relay started after the pane existed. `agent.l
 |---|---|
 | Prompt, watched it finish | working → idle |
 | Permission prompt, waited, answered, finished (watching) | working → **blocked** → working → idle |
-| Prompt, switched to another pane until it finished | working → **done** (and stays `done` after focusing back; `agent.list` shows `done`, `focused: true`, `completion_seq` 13) |
+| Prompt, then **alt-tabbed to another window** (terminal lost focus; no Herdr pane switch) until it finished | working → **done** (and stays `done` after focusing back; `agent.list` shows `done`, `focused: true`, `completion_seq` 13) |
 
-**Herdr semantics:** `done` means "finished while unseen"; finishing while you watch goes straight to `idle`. That matches the core (Done = green; Idle ends the session). Consequence, for Plan 3 to note: in Herdr mode a session you watched finish doesn't blink green, while a plain hook-driven Claude session always does.
+**Herdr semantics:** `done` means "finished while unseen"; finishing while you watch goes straight to `idle`. The terminal window losing focus counts as unseen (the owner alt-tabbed away; Herdr evidently uses terminal focus reporting). Switching to another pane *inside* Herdr with the window still focused was not tested; it very likely also yields `done`. That matches the core (Done = green; Idle ends the session). Consequence, for Plan 3 to note: in Herdr mode a session you watched finish doesn't blink green, while a plain hook-driven Claude session always does.
 
 Not tested: a pane created after the relay started (needs the `pane.agent_detected` → add a per-pane subscription path); hook lines carrying `HERDR_PANE_ID` from inside a pane (the pane's Claude used the owner's real settings, not the spike hook; Herdr's own installed hook relies on the same variables, so they are present).
