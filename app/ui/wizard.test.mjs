@@ -1,0 +1,62 @@
+// Run: node app/ui/wizard.test.mjs
+import assert from "node:assert/strict";
+import { initialState, steps, renderStep, setChoice, finish } from "./wizard-steps.js";
+
+const mac = { os: "macos", herdr_app: true, herdr_cli: false, wsl: [] };
+const win = { os: "windows", herdr_app: true, herdr_cli: false,
+  wsl: [{ name: "Ubuntu", running: true, python3: true }, { name: "Debian", running: true, python3: false }, { name: "Old", running: false, python3: null }] };
+const settings = () => ({ version: 1, left_click: "ShowSessions", start_at_login: true, auto_update: true, wizard_done: false,
+  sources: { herdr_app: false, herdr_app_machines: "All", herdr_cli: false, wsl_distros: [] },
+  light: { max_pct: 100, dimmed_pct: 15, blocked: "BlinkThenDim", done: "BlinkThenDim", working: "Dim" } });
+
+const tests = {
+  mac_has_no_wsl_or_pin_steps() {
+    assert.deepEqual(steps(mac, initialState(mac)), ["welcome", "herdr", "claude", "light", "done"]);
+  },
+  windows_with_distro_has_wsl_and_pin_steps() {
+    assert.deepEqual(steps(win, initialState(win)), ["welcome", "herdr", "claude", "wsl", "light", "pin", "done"]);
+    const none = setChoice(setChoice(initialState(win), "wsl:Ubuntu", false), "wsl:Debian", false);
+    assert.ok(!steps(win, none).includes("wsl"), "no WSL checks without a selected distro");
+  },
+  herdr_step_preselects_detected() {
+    const html = renderStep("herdr", initialState(win), win);
+    assert.match(html, /data-choice="herdr_app" type="checkbox" checked/);
+    assert.match(html, /data-choice="herdr_cli" type="checkbox">/);
+    assert.match(html, /Claude Code hooks stay installed as a backup for sessions outside Herdr\./);
+  },
+  claude_step_lists_locations_checked_by_default() {
+    const html = renderStep("claude", initialState(win), win);
+    assert.match(html, /data-choice="native" type="checkbox" checked/);
+    assert.match(html, /data-choice="wsl:Ubuntu" type="checkbox" checked/);
+    assert.ok(!html.includes("wsl:Old"), "stopped distros aren't offered");
+    assert.match(html, /Nothing else in your settings changes\./);
+  },
+  wsl_step_shows_python_fix_when_missing() {
+    const html = renderStep("wsl", initialState(win), win);
+    assert.match(html, /Ubuntu<small>Ready<\/small>/);
+    assert.match(html, /Install Python 3 in Debian: sudo apt install python3/);
+  },
+  closing_early_marks_wizard_done() {
+    const out = finish(initialState(mac), settings());
+    assert.equal(out.settings.wizard_done, true);
+    assert.equal(out.settings.sources.herdr_app, true);
+    assert.deepEqual(out.installs, ["native"]);
+  },
+  finish_applies_wsl_selection_and_installs() {
+    const st = setChoice(initialState(win), "wsl:Debian", false);
+    const out = finish(st, settings());
+    assert.deepEqual(out.settings.sources.wsl_distros, ["Ubuntu"]);
+    assert.deepEqual(out.installs, ["native", "wsl:Ubuntu"]);
+  },
+  escapes_distro_names() {
+    const env = { ...win, wsl: [{ name: "<b>x", running: true, python3: false }] };
+    assert.ok(!renderStep("wsl", initialState(env), env).includes("<b>x"));
+  },
+};
+
+let failed = 0;
+for (const [name, fn] of Object.entries(tests)) {
+  try { fn(); console.log("ok  ", name); } catch (e) { failed++; console.log("FAIL", name, "-", e.message.split("\n")[0]); }
+}
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

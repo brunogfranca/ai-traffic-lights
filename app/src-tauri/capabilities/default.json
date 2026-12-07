@@ -2,7 +2,8 @@
   "identifier": "default",
   "windows": [
     "popover",
-    "settings"
+    "settings",
+    "wizard"
   ],
   "permissions": [
     "core:default",

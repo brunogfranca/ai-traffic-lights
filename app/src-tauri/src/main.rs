@@ -6,6 +6,7 @@
 
 mod controller;
 mod defaults;
+mod detect;
 mod engine;
 mod hook_mode;
 mod hooks;
@@ -106,6 +107,18 @@ fn show_settings(app: &AppHandle) {
 }
 
 #[tauri::command]
+fn detect_env() -> detect::Environment {
+    detect::environment()
+}
+
+#[tauri::command]
+fn hide_wizard(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("wizard") {
+        let _ = w.hide();
+    }
+}
+
+#[tauri::command]
 fn get_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
@@ -178,7 +191,9 @@ fn main() {
             get_version,
             light_status,
             wsl_distros,
-            test_light
+            test_light,
+            detect_env,
+            hide_wizard
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -205,6 +220,7 @@ fn main() {
             // Settings: saved file, or detected defaults on first run.
             let path = app.path().app_config_dir()?.join("settings.json");
             let (current, _outcome) = settings::load(&path, &defaults::detect());
+            let first_run = !current.wizard_done;
             let sources = settings::to_sources(&current);
             let config = settings::to_core(&current);
             let left = Arc::new(Mutex::new(current.left_click));
@@ -220,6 +236,20 @@ fn main() {
                 }
             };
             let icon = tray::build_tray(&handle, tx.clone(), on_left_click, |app| popover::toggle(app, None), show_settings)?;
+            // First run: the wizard. Closing it early saves what was chosen (the page does it).
+            if let Some(w) = app.get_webview_window("wizard") {
+                let w2 = w.clone();
+                w.on_window_event(move |e| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                        api.prevent_close();
+                        let _ = tauri::Emitter::emit_to(&w2, "wizard", "wizard-closing", ());
+                    }
+                });
+                if first_run {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
             // Closing Settings hides it, so it can be opened again.
             if let Some(w) = app.get_webview_window("settings") {
                 let w2 = w.clone();

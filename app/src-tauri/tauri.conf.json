@@ -32,6 +32,16 @@
         "minHeight": 420,
         "visible": false,
         "center": true
+      },
+      {
+        "label": "wizard",
+        "url": "wizard.html",
+        "title": "Set up AI Traffic Lights",
+        "width": 640,
+        "height": 480,
+        "resizable": false,
+        "visible": false,
+        "center": true
       }
     ],
     "security": {
