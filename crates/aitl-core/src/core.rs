@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::light::{blink_frame, blinks, holds_settled, scale, BLINK_STEP_MS};
 use crate::types::*;
 
 /// Shown when a Claude hook carries no project name.
@@ -20,6 +21,13 @@ struct Session {
     acknowledged: bool,
 }
 
+/// A blink in progress: announces the newest status change.
+#[derive(Debug, Clone, Copy)]
+struct Blink {
+    base: Rgb,
+    started_ms: u64,
+}
+
 pub struct Core {
     config: Config,
     sessions: HashMap<SessionKey, Session>,
@@ -29,11 +37,14 @@ pub struct Core {
     last_view: Option<TrayView>,
     /// Last wake-up time requested, so the same request isn't repeated.
     last_wake: Option<u64>,
+    blink: Option<Blink>,
+    /// Last light sent to the shell; `None` means nothing sent yet.
+    last_light: Option<Option<Rgb>>,
 }
 
 impl Core {
     pub fn new(config: Config) -> Core {
-        Core { config, sessions: HashMap::new(), herdr_panes: HashMap::new(), last_view: None, last_wake: None }
+        Core { config, sessions: HashMap::new(), herdr_panes: HashMap::new(), last_view: None, last_wake: None, blink: None, last_light: None }
     }
 
     /// Applies one message at time `now_ms` and returns what the shell should do.
@@ -46,11 +57,14 @@ impl Core {
                 self.herdr_panes.clear();
                 self.sessions.retain(|k, _| k.source != Source::Herdr);
             }
-            Message::DismissAll => self.dismiss_all(),
+            Message::DismissAll => {
+                self.dismiss_all();
+                self.blink = None;
+            }
             Message::Tick => self.expire(now_ms),
             Message::SetConfig(_) => {}
         }
-        self.effects()
+        self.effects(now_ms)
     }
 
     /// The popover's current content.
@@ -73,14 +87,19 @@ impl Core {
         TrayView { headline, rows }
     }
 
-    fn effects(&mut self) -> Vec<Effect> {
+    fn effects(&mut self, now: u64) -> Vec<Effect> {
         let mut out = Vec::new();
+        let light = self.current_light(now);
+        if self.last_light != Some(light) {
+            self.last_light = Some(light);
+            out.push(Effect::Light(light));
+        }
         let view = self.view();
         if self.last_view.as_ref() != Some(&view) {
             self.last_view = Some(view.clone());
             out.push(Effect::Tray(view));
         }
-        let wake = self.next_wake();
+        let wake = self.next_wake(now);
         if wake.is_some() && wake != self.last_wake {
             out.push(Effect::WakeAt(wake.unwrap_or_default()));
         }
@@ -89,12 +108,49 @@ impl Core {
     }
 
     /// Earliest time something changes without a new message.
-    fn next_wake(&self) -> Option<u64> {
-        self.sessions
+    fn next_wake(&self, now: u64) -> Option<u64> {
+        let expiry = self
+            .sessions
             .iter()
             .filter(|(k, s)| expires(k, s))
             .map(|(_, s)| s.last_seen_ms + WORKING_TTL_MS + 1)
-            .min()
+            .min();
+        let blink_step = self.blink.map(|b| {
+            let step = now.saturating_sub(b.started_ms) / BLINK_STEP_MS;
+            b.started_ms + BLINK_STEP_MS * (step + 1)
+        });
+        // `flatten` drops the `None`s, then the earliest time wins.
+        [expiry, blink_step].into_iter().flatten().min()
+    }
+
+    /// The running blink's frame, or else the settled light. Clears a finished blink.
+    fn current_light(&mut self, now: u64) -> Option<Rgb> {
+        if let Some(b) = self.blink {
+            match blink_frame(b.base, &self.config.light, now.saturating_sub(b.started_ms)) {
+                Some(frame) => return Some(frame),
+                None => self.blink = None,
+            }
+        }
+        self.settled_light()
+    }
+
+    /// The most urgent status that holds the light after blinking, dimmed.
+    /// Acknowledged sessions and statuses in Off / Blink-then-off don't hold it.
+    fn settled_light(&self) -> Option<Rgb> {
+        let cfg = &self.config.light;
+        self.sessions
+            .values()
+            .filter(|s| !s.acknowledged && holds_settled(cfg.mode(s.status)))
+            .map(|s| s.status)
+            .max_by_key(|st| st.rank())
+            .map(|st| scale(st.base_rgb(), cfg.dimmed_pct))
+    }
+
+    /// Called when a session enters `status`: starts a blink if its mode blinks.
+    fn announce(&mut self, status: Status, now: u64) {
+        if blinks(self.config.light.mode(status)) {
+            self.blink = Some(Blink { base: status.base_rgb(), started_ms: now });
+        }
     }
 
     fn headline(&self) -> Headline {
@@ -181,6 +237,7 @@ impl Core {
     /// Inserts or updates a session. A new status resets `since_ms` and the
     /// acknowledgement; repeating the current status only refreshes `last_seen_ms`.
     fn upsert(&mut self, key: SessionKey, name: String, agent: String, status: Status, now: u64) {
+        let entered = !matches!(self.sessions.get(&key), Some(s) if s.status == status);
         match self.sessions.get_mut(&key) {
             Some(s) if s.status == status => {
                 s.last_seen_ms = now;
@@ -197,6 +254,9 @@ impl Core {
                 let s = Session { name, agent, status, since_ms: now, last_seen_ms: now, acknowledged: false };
                 self.sessions.insert(key, s);
             }
+        }
+        if entered {
+            self.announce(status, now);
         }
     }
 }
