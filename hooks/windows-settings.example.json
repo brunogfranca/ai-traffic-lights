@@ -1,0 +1,66 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'C:\\Users\\<you>\\AppData\\Roaming\\uv\\tools\\vibesignal\\Scripts\\vibesignal.exe' event --agent claude --state working"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'C:\\Users\\<you>\\AppData\\Roaming\\uv\\tools\\vibesignal\\Scripts\\vibesignal.exe' event --agent claude --state working"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'C:\\Users\\<you>\\AppData\\Roaming\\uv\\tools\\vibesignal\\Scripts\\vibesignal.exe' event --agent claude --state blocked"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'C:\\Users\\<you>\\AppData\\Roaming\\uv\\tools\\vibesignal\\Scripts\\vibesignal.exe' event --agent claude --state done"
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'C:\\Users\\<you>\\AppData\\Roaming\\uv\\tools\\vibesignal\\Scripts\\vibesignal.exe' event --agent claude --state done"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'C:\\Users\\<you>\\AppData\\Roaming\\uv\\tools\\vibesignal\\Scripts\\vibesignal.exe' end --agent claude"
+          }
+        ]
+      }
+    ]
+  }
+}
