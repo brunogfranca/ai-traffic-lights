@@ -90,6 +90,19 @@ impl<O: HidOpener> Luxafor<O> {
         }
     }
 
+    /// The Settings "Test" button: red, green, yellow (1 s each, full
+    /// brightness), then back to the current colour. `sleep` is injected for tests.
+    pub fn play_test(&mut self, sleep: impl Fn(Duration)) {
+        let current = self.latest;
+        for rgb in [[255, 0, 0], [0, 255, 0], [255, 180, 0]] {
+            self.latest = Some(Some(rgb));
+            self.write_latest();
+            sleep(Duration::from_secs(1));
+        }
+        self.latest = current;
+        self.write_latest();
+    }
+
     pub fn status(&self) -> LightStatus {
         match (self.device.is_some(), self.app_running) {
             (false, _) => LightStatus::NotConnected,
@@ -211,6 +224,15 @@ mod tests {
         lux.poll(); // reopens and replays the colour
         assert_eq!(colours(&st).last(), Some(&[0, 38, 0]));
         assert!(colours(&st).len() >= 2, "rewritten after the replug: {:?}", colours(&st));
+    }
+
+    #[test]
+    fn test_sequence_restores_latest_colour() {
+        let (mut lux, st, _, _) = rig(true);
+        lux.poll();
+        lux.set(Some([38, 27, 0]));
+        lux.play_test(|_| {});
+        assert_eq!(colours(&st), vec![[38, 27, 0], [255, 0, 0], [0, 255, 0], [255, 180, 0], [38, 27, 0]]);
     }
 
     #[test]

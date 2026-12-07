@@ -60,20 +60,36 @@ pub fn luxafor_app_running() -> bool {
     }
 }
 
+/// What the light thread is asked to do.
+pub enum LightCommand {
+    /// Show this colour (None = off).
+    Set(Option<[u8; 3]>),
+    /// Play the test sequence, then return to the current colour.
+    Test,
+}
+
 /// Owns the light on its own thread: applies the newest requested colour and
 /// polls for reconnects every 200 ms. `status` is updated for the popover.
-pub fn spawn_light_thread(rx: Receiver<Option<[u8; 3]>>, status: Arc<Mutex<LightStatus>>) {
+pub fn spawn_light_thread(rx: Receiver<LightCommand>, status: Arc<Mutex<LightStatus>>) {
     std::thread::spawn(move || {
         let mut lux = Luxafor::new(HidApiOpener::new(), Box::new(Instant::now), Box::new(luxafor_app_running));
         loop {
             lux.poll();
             match rx.recv_timeout(Duration::from_millis(200)) {
-                Ok(mut rgb) => {
+                Ok(LightCommand::Test) => lux.play_test(std::thread::sleep),
+                Ok(LightCommand::Set(mut rgb)) => {
                     // Only the newest colour matters if several queued up.
+                    let mut test = false;
                     while let Ok(newer) = rx.try_recv() {
-                        rgb = newer;
+                        match newer {
+                            LightCommand::Set(c) => rgb = c,
+                            LightCommand::Test => test = true,
+                        }
                     }
                     lux.set(rgb);
+                    if test {
+                        lux.play_test(std::thread::sleep);
+                    }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,

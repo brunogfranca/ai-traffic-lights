@@ -16,6 +16,7 @@ mod tray;
 
 use aitl_core::{Config, TrayView};
 use engine::{run_engine, Input, Sinks};
+use light::device::LightCommand;
 use light::luxafor::LightStatus;
 use popover::PopoverState;
 use std::sync::atomic::AtomicU64;
@@ -125,18 +126,25 @@ fn wsl_distros() -> Vec<serde_json::Value> {
 }
 
 /// Lets the exit handler turn the light off.
-struct ShutdownLight(Mutex<Sender<Option<[u8; 3]>>>);
+struct ShutdownLight(Mutex<Sender<LightCommand>>);
+
+#[tauri::command]
+fn test_light(light: tauri::State<'_, ShutdownLight>) {
+    if let Ok(tx) = light.0.lock() {
+        let _ = tx.send(LightCommand::Test);
+    }
+}
 
 /// The engine's real outputs.
 struct AppSinks {
-    light: Sender<Option<[u8; 3]>>,
+    light: Sender<LightCommand>,
     tray: tray::TraySink,
     app: AppHandle,
 }
 
 impl Sinks for AppSinks {
     fn light(&mut self, rgb: Option<[u8; 3]>) {
-        let _ = self.light.send(rgb);
+        let _ = self.light.send(LightCommand::Set(rgb));
     }
     fn tray(&mut self, view: &TrayView) {
         self.tray.show(view);
@@ -169,7 +177,8 @@ fn main() {
             open_settings,
             get_version,
             light_status,
-            wsl_distros
+            wsl_distros,
+            test_light
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -251,7 +260,7 @@ fn main() {
                 hub.stop();
             }
             if let Ok(tx) = app.state::<ShutdownLight>().0.lock() {
-                let _ = tx.send(None);
+                let _ = tx.send(LightCommand::Set(None));
             }
             std::thread::sleep(std::time::Duration::from_millis(300)); // let the light thread write "off"
         }

@@ -1,5 +1,6 @@
 //! Owner check: `cargo run -p aitl-app --example light_check`
 //! Cycles red, green, yellow, off for 40 s; unplug and replug the Flag midway.
+#[allow(dead_code)] // the example uses only part of the module
 #[path = "../src/light/mod.rs"]
 mod light;
 
@@ -13,10 +14,10 @@ fn main() {
     let colours = [("red", Some([255, 0, 0])), ("green", Some([0, 255, 0])), ("yellow", Some([255, 180, 0])), ("off", None)];
     for i in 0..40 {
         let (name, rgb) = colours[i % colours.len()];
-        tx.send(rgb).unwrap();
+        tx.send(light::device::LightCommand::Set(rgb)).unwrap();
         std::thread::sleep(Duration::from_secs(1));
         println!("{name:6} status: {:?}", *status.lock().unwrap());
     }
-    tx.send(None).unwrap();
+    tx.send(light::device::LightCommand::Set(None)).unwrap();
     std::thread::sleep(Duration::from_millis(500));
 }
