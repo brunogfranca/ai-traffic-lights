@@ -9,6 +9,8 @@ mod engine;
 mod hook_mode;
 mod light;
 mod popover;
+#[allow(dead_code)] // wired in Task 2
+mod settings;
 mod tray;
 
 use aitl_core::{Config, TrayView};
