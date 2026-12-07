@@ -51,7 +51,7 @@ def lines_of(sock):
             buf, skipping = b"", True
 
 
-def hook_listener():
+def bind_hook_socket():
     try:
         os.unlink(HOOK_SOCK)
     except FileNotFoundError:
@@ -59,6 +59,10 @@ def hook_listener():
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(HOOK_SOCK)
     srv.listen(128)
+    return srv
+
+
+def hook_listener(srv):
     while True:
         conn, _ = srv.accept()
         threading.Thread(target=read_hook, args=(conn,), daemon=True).start()
@@ -123,7 +127,8 @@ def main():
     except OSError:
         emit({"op": "log", "msg": "relay already running"})
         os._exit(3)
-    threading.Thread(target=hook_listener, daemon=True).start()
+    # Listening before "hello": the host treats hello as ready to take hooks.
+    threading.Thread(target=hook_listener, args=(bind_hook_socket(),), daemon=True).start()
     emit({"op": "hello", "v": 1})
     warned = False
     for raw in sys.stdin:

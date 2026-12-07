@@ -47,6 +47,19 @@ fn relay_says_hello_and_forwards_hook_lines() {
 }
 
 #[test]
+fn hook_socket_is_listening_when_relay_says_hello() {
+    // "hello" means ready: a hook sent right after it must not be lost.
+    for i in 0..10 {
+        let h = home(&format!("ready{i}"));
+        let (mut mux, mut child) = spawn_relay(relay_cmd(&h, &sock(&format!("ready{i}-herdr")))).unwrap();
+        assert!(mux.wait_ready(Duration::from_secs(3)), "hello");
+        assert!(h.join(".cache/aitl/hook.sock").exists(), "hook socket bound before hello (run {i})");
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+#[test]
 fn relay_proxies_two_herdr_connections_independently() {
     let h = home("two");
     let herdr = sock("two-herdr");
