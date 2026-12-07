@@ -186,7 +186,8 @@ pub enum Effect {
     Tray(TrayView),
     /// `None` turns the light off.
     Light(Option<Rgb>),
-    /// Send `Message::Tick` at this time (ms).
+    /// Send `Message::Tick` at this time (ms). The shell keeps one timer: each
+    /// `WakeAt` replaces the pending one. After every Tick the core asks again.
     WakeAt(u64),
 }
 

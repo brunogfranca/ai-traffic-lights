@@ -19,6 +19,8 @@ struct Session {
     since_ms: u64,
     last_seen_ms: u64,
     acknowledged: bool,
+    /// Herdr pane a Claude session ran in, so Herdr can take it over later.
+    herdr_pane: Option<String>,
 }
 
 /// A blink in progress: announces the newest status change.
@@ -73,7 +75,11 @@ impl Core {
                 self.dismiss_all();
                 self.blink = None;
             }
-            Message::Tick => self.expire(now_ms),
+            Message::Tick => {
+                self.expire(now_ms);
+                // The shell's one timer just fired (maybe early): always ask again.
+                self.last_wake = None;
+            }
             // A running blink keeps its timeline; frames pick up the new settings.
             // Herdr ownership applies to hook events from now on, not retroactively.
             Message::SetConfig(c) => {
@@ -101,7 +107,14 @@ impl Core {
             })
             .collect();
         // Most urgent first; within a status, oldest first. `Reverse` flips the rank order.
-        rows.sort_by_key(|r| (std::cmp::Reverse(r.status.rank()), r.since_ms));
+        // Ties (e.g. panes from one snapshot) fall back to the id, so rows don't reshuffle.
+        rows.sort_by(|a, b| {
+            (std::cmp::Reverse(a.status.rank()), a.since_ms, &a.key.id).cmp(&(
+                std::cmp::Reverse(b.status.rank()),
+                b.since_ms,
+                &b.key.id,
+            ))
+        });
         let headline = self.headline();
         TrayView { headline, rows }
     }
@@ -119,8 +132,10 @@ impl Core {
             out.push(Effect::Tray(view));
         }
         let wake = self.next_wake(now);
-        if wake.is_some() && wake != self.last_wake {
-            out.push(Effect::WakeAt(wake.unwrap_or_default()));
+        if let Some(w) = wake {
+            if self.last_wake != Some(w) {
+                out.push(Effect::WakeAt(w));
+            }
         }
         self.last_wake = wake;
         out
@@ -177,23 +192,27 @@ impl Core {
 
     fn headline(&self) -> Headline {
         // Acknowledged (dismissed) sessions don't drive the headline.
-        let live: Vec<&Session> = self.sessions.values().filter(|s| !s.acknowledged).collect();
-        let named = |s: &&Session| s.name.clone();
-        if let Some(b) = live
+        // Ties on time fall back to the id, so the named session doesn't flicker.
+        let live: Vec<(&SessionKey, &Session)> = self
+            .sessions
             .iter()
-            .filter(|s| s.status == Status::Blocked)
-            .min_by_key(|s| s.since_ms)
-        {
-            return Headline::NeedsYou { name: named(b) };
+            .filter(|(_, s)| !s.acknowledged)
+            .collect();
+        let of = |st: Status| live.iter().filter(move |(_, s)| s.status == st);
+        if let Some((_, b)) = of(Status::Blocked).min_by_key(|(k, s)| (s.since_ms, &k.id)) {
+            return Headline::NeedsYou {
+                name: b.name.clone(),
+            };
         }
-        if let Some(d) = live
-            .iter()
-            .filter(|s| s.status == Status::Done)
-            .max_by_key(|s| s.since_ms)
+        // Newest done wins; `Reverse` turns "latest time" into a minimum.
+        if let Some((_, d)) =
+            of(Status::Done).min_by_key(|(k, s)| (std::cmp::Reverse(s.since_ms), &k.id))
         {
-            return Headline::YourMove { name: named(d) };
+            return Headline::YourMove {
+                name: d.name.clone(),
+            };
         }
-        match live.iter().filter(|s| s.status == Status::Working).count() {
+        match of(Status::Working).count() {
             0 => Headline::AllQuiet,
             count => Headline::AllWorking { count },
         }
@@ -227,6 +246,8 @@ impl Core {
             HookKind::Status(s) => s,
         };
         if self.owned_by_herdr(ev.herdr_pane.as_deref()) {
+            // Herdr reports this session; drop any row the hook made before Herdr confirmed it.
+            self.sessions.remove(&key);
             return;
         }
         let name = if ev.project.is_empty() {
@@ -234,7 +255,7 @@ impl Core {
         } else {
             ev.project
         };
-        self.upsert(key, name, "claude".to_string(), status, now);
+        self.upsert(key, name, "claude".to_string(), status, ev.herdr_pane, now);
     }
 
     /// The ownership rule: Herdr owns a Claude session running in one of its
@@ -264,7 +285,13 @@ impl Core {
             (Some(_), HerdrStatus::Done) => Some(Status::Done),
         };
         if let (Some(status), Some(agent)) = (status, p.agent.clone()) {
-            self.upsert(key, p.name.clone(), agent, status, now);
+            self.upsert(key, p.name.clone(), agent, status, None, now);
+        }
+        if p.agent.is_some() && self.config.herdr_enabled {
+            // Herdr now confirms this pane: it takes over Claude rows bound to it.
+            let pane = Some(p.pane_id.as_str());
+            self.sessions
+                .retain(|k, s| !(k.source == Source::Claude && s.herdr_pane.as_deref() == pane));
         }
         self.herdr_panes.insert(p.pane_id.clone(), p);
     }
@@ -281,7 +308,15 @@ impl Core {
 
     /// Inserts or updates a session. A new status resets `since_ms` and the
     /// acknowledgement; repeating the current status only refreshes `last_seen_ms`.
-    fn upsert(&mut self, key: SessionKey, name: String, agent: String, status: Status, now: u64) {
+    fn upsert(
+        &mut self,
+        key: SessionKey,
+        name: String,
+        agent: String,
+        status: Status,
+        herdr_pane: Option<String>,
+        now: u64,
+    ) {
         let entered = !matches!(self.sessions.get(&key), Some(s) if s.status == status);
         match self.sessions.get_mut(&key) {
             Some(s) if s.status == status => {
@@ -303,6 +338,7 @@ impl Core {
                     since_ms: now,
                     last_seen_ms: now,
                     acknowledged: false,
+                    herdr_pane,
                 };
                 self.sessions.insert(key, s);
             }
