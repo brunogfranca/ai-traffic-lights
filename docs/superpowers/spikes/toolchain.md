@@ -5,7 +5,7 @@
 | Windows 11 | rustc | rustc 1.100.1 (20ddd0171 2026-11-25) |
 | Windows 11 | cargo | cargo 1.100.1 (3acc79c0c 2026-11-05) |
 | Windows 11 | MSVC | VS 2022 Build Tools, VCTools workload (winget Microsoft.VisualStudio.2022.BuildTools) |
-| Windows 11 | OS | '\\wsl.localhost\Ubuntu\home\bruno\dev' |
+| Windows 11 | OS | Microsoft Windows NT 10.0.26300.0 |
 | WSL Ubuntu | rustc | rustc 1.100.1 (20ddd0171 2026-11-25) |
 | WSL Ubuntu | C toolchain | build-essential (gcc 13) |
 | macOS 26 | rustc / Xcode CLT | pending: owner runs Task 1 Step 3 on the Mac |
