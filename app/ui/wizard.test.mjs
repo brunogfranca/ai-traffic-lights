@@ -1,6 +1,6 @@
 // Run: node app/ui/wizard.test.mjs
 import assert from "node:assert/strict";
-import { initialState, steps, renderStep, setChoice, finish } from "./wizard-steps.js";
+import { initialState, steps, renderStep, setChoice, finish, glow, progress } from "./wizard-steps.js";
 
 const mac = { os: "macos", herdr_app: true, herdr_cli: false, wsl: [] };
 const win = { os: "windows", herdr_app: true, herdr_cli: false,
@@ -20,21 +20,39 @@ const tests = {
   },
   herdr_step_preselects_detected() {
     const html = renderStep("herdr", initialState(win), win);
-    assert.match(html, /data-choice="herdr_app" type="checkbox" checked/);
-    assert.match(html, /data-choice="herdr_cli" type="checkbox">/);
+    assert.match(html, /role="switch" data-choice="herdr_app" aria-checked="true"/);
+    assert.match(html, /role="switch" data-choice="herdr_cli" aria-checked="false"/);
     assert.match(html, /Claude Code hooks stay installed as a backup for sessions outside Herdr\./);
   },
   claude_step_lists_locations_checked_by_default() {
     const html = renderStep("claude", initialState(win), win);
-    assert.match(html, /data-choice="native" type="checkbox" checked/);
-    assert.match(html, /data-choice="wsl:Ubuntu" type="checkbox" checked/);
+    assert.match(html, /data-choice="native" aria-checked="true"/);
+    assert.match(html, /data-choice="wsl:Ubuntu" aria-checked="true"/);
     assert.ok(!html.includes("wsl:Old"), "stopped distros aren't offered");
     assert.match(html, /Nothing else in your settings changes\./);
   },
   wsl_step_shows_python_fix_when_missing() {
     const html = renderStep("wsl", initialState(win), win);
-    assert.match(html, /Ubuntu<small>Ready<\/small>/);
-    assert.match(html, /Install Python 3 in Debian: sudo apt install python3/);
+    assert.match(html, /Ubuntu<\/b><span class="ok">Ready<\/span>/);
+    assert.match(html, /Install Python 3 in Debian:/);
+    assert.match(html, /<code>sudo apt install python3<\/code><button type="button" class="btn" data-copy="sudo apt install python3">Copy<\/button>/);
+  },
+  light_step_shows_connection() {
+    assert.match(renderStep("light", initialState(win), win, "Connected"), /Luxafor Flag connected/);
+    assert.match(renderStep("light", initialState(win), win, "NotConnected"), /No light found yet/);
+    assert.match(renderStep("light", initialState(win), win, "Connected"), /id="test-light"/);
+  },
+  steps_have_glow() {
+    assert.equal(glow("welcome"), "red");
+    assert.equal(glow("wsl"), "amber");
+    assert.equal(glow("light"), "amber");
+    assert.equal(glow("pin"), "blue");
+    assert.equal(glow("done"), "green");
+    assert.equal(glow("herdr"), "none");
+  },
+  progress_counts_real_steps() {
+    assert.deepEqual(progress(mac, initialState(mac), 0), { n: 5, label: "1 / 5", pct: 20 });
+    assert.deepEqual(progress(win, initialState(win), 6), { n: 7, label: "7 / 7", pct: 100 });
   },
   closing_early_marks_wizard_done() {
     const out = finish(initialState(mac), settings(), false);
