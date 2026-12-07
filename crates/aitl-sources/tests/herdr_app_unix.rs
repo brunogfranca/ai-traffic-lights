@@ -5,68 +5,14 @@ use aitl_sources::herdr::supervisor::supervise_with;
 use aitl_sources::herdr::unix::UnixTransport;
 use aitl_sources::herdr_app::protocol::View;
 use aitl_sources::herdr_app::session::run_app_session;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-fn fx(name: &str) -> String {
-    std::fs::read_to_string(format!("{}/tests/fixtures/herdr_app/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap().trim().to_string()
-}
-
-fn sock(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("aitl-hc-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let p = dir.join("core.sock");
-    let _ = std::fs::remove_file(&p);
-    p
-}
-
-/// Fake herdr-core: one-off replies for discover/status/machines, a snapshot plus one event for subscribe.
-struct FakeCore { path: PathBuf, stop: Arc<AtomicBool>, conns: Arc<Mutex<Vec<UnixStream>>> }
-
-impl FakeCore {
-    fn start(path: PathBuf, generation: u8) -> FakeCore {
-        let listener = UnixListener::bind(&path).unwrap();
-        let stop = Arc::new(AtomicBool::new(false));
-        let conns = Arc::new(Mutex::new(Vec::new()));
-        let (s, c) = (stop.clone(), conns.clone());
-        std::thread::spawn(move || {
-            for conn in listener.incoming() {
-                if s.load(Ordering::SeqCst) { break; }
-                let Ok(conn) = conn else { continue };
-                c.lock().unwrap().push(conn.try_clone().unwrap());
-                std::thread::spawn(move || serve(conn, generation));
-            }
-        });
-        FakeCore { path, stop, conns }
-    }
-    fn kill(self) {
-        self.stop.store(true, Ordering::SeqCst);
-        let _ = UnixStream::connect(&self.path);
-        for c in self.conns.lock().unwrap().iter() { let _ = c.shutdown(std::net::Shutdown::Both); }
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-fn serve(conn: UnixStream, generation: u8) {
-    let mut w = conn.try_clone().unwrap();
-    for line in BufReader::new(conn).lines() {
-        let Ok(line) = line else { return };
-        let reply = if line.contains("rpc.discover") {
-            format!(r#"{{"jsonrpc":"2.0","id":1,"result":{{"openrpc":"1.3.2","info":{{"description":"Terminal runtime. Protocol generation {generation}. Errors."}}}}}}"#)
-        } else if line.contains("server.status") { fx("server_status_wsl.json") }
-        else if line.contains("machine.list") { fx("machine_list.json") }
-        else if line.contains("events.subscribe") {
-            let _ = writeln!(w, "{}", fx("snapshot.json"));
-            fx("event_status_working.json").replace("\"working\"", "\"done\"")
-        } else { continue };
-        if writeln!(w, "{reply}").is_err() { return; }
-    }
-}
+mod common;
+use common::{hc_sock as sock, FakeCore};
 
 fn view() -> Arc<Mutex<View>> {
     Arc::new(Mutex::new(View { all_machines: true, ..View::default() }))

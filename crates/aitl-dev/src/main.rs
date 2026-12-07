@@ -3,8 +3,8 @@
 //! Development harness until the Tauri app exists (Plan 4). Build the whole
 //! workspace first so `aitl-hook` sits next to this binary.
 
-use aitl_core::{Config, Core, Effect, Headline, Message, Workspace};
-use aitl_sources::hub::{start, SourcesConfig};
+use aitl_core::{Config, Core, Effect, Headline, Message};
+use aitl_sources::hub::{start, Machines, SourcesConfig};
 use aitl_sources::installer::{apply, locations, merge, Action};
 use aitl_sources::wire::HookState;
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -17,8 +17,12 @@ fn main() {
         Some("install-hooks") => hooks(Action::Install, &wsl),
         Some("remove-hooks") => hooks(Action::Remove, &wsl),
         Some("check-hooks") => hooks(Action::Check, &wsl),
-        Some("run") => run(args.iter().any(|a| a == "--herdr"), wsl),
-        _ => eprintln!("usage: aitl-dev install-hooks|remove-hooks|check-hooks [--wsl <distro>] | run [--herdr] [--wsl <distro>]..."),
+        Some("run") => {
+            let flag = |f: &str| args.iter().any(|a| a == f);
+            let machines = if flag("--this-computer") { Machines::ThisComputer } else { Machines::All };
+            run(flag("--herdr"), flag("--herdr-app"), machines, wsl)
+        }
+        _ => eprintln!("usage: aitl-dev install-hooks|remove-hooks|check-hooks [--wsl <distro>] | run [--herdr] [--herdr-app [--this-computer]] [--wsl <distro>]..."),
     }
 }
 
@@ -62,12 +66,13 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-fn run(herdr: bool, wsl: Vec<String>) {
+fn run(herdr: bool, herdr_app: bool, machines: Machines, wsl: Vec<String>) {
     let (tx, rx) = mpsc::channel();
-    let _hub = start(SourcesConfig { herdr_enabled: herdr, wsl_distros: wsl, endpoint: None }, tx).expect("start sources");
-    let mut core = Core::new(Config { herdr_enabled: herdr, ..Config::default() });
+    let cfg = SourcesConfig { herdr_enabled: herdr, herdr_app_enabled: herdr_app, herdr_app_machines: machines, wsl_distros: wsl, endpoint: None };
+    let _hub = start(cfg, tx).expect("start sources");
+    let mut core = Core::new(Config { herdr_enabled: herdr, herdr_app_enabled: herdr_app, ..Config::default() });
     let mut wake: Option<u64> = None;
-    println!("running (herdr: {herdr}); Ctrl+C to stop");
+    println!("running (herdr: {herdr}, herdr app: {herdr_app}); Ctrl+C to stop");
     print_effects(core.update(Message::Tick, now_ms()), &mut wake);
     loop {
         let wait = wake.map(|w| w.saturating_sub(now_ms())).unwrap_or(60_000);
@@ -89,8 +94,12 @@ fn run(herdr: bool, wsl: Vec<String>) {
 fn describe(m: &Message) -> String {
     match m {
         Message::Hook(h) => format!("hook {:?} {} ({}) ws={:?}", h.kind, h.project, h.session_id.chars().take(8).collect::<String>(), h.workspaces),
-        Message::WorkspaceEvent(Workspace::Herdr, p) => format!("herdr {} {:?} agent={:?} ({})", p.pane_id, p.status, p.agent, p.name),
-        Message::WorkspaceSnapshot(Workspace::Herdr, ps) => format!("herdr snapshot: {} pane(s)", ps.len()),
+        Message::WorkspaceEvent(w, p) => format!("{w:?} {} {:?} agent={:?} ({})", p.pane_id, p.status, p.agent, p.name),
+        Message::WorkspaceSnapshot(w, ps) => format!(
+            "{w:?} snapshot: {} terminal(s), {} with an agent",
+            ps.len(),
+            ps.iter().filter(|p| p.agent.is_some()).count()
+        ),
         other => format!("{other:?}"),
     }
 }
