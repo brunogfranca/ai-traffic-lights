@@ -7,6 +7,7 @@
 mod controller;
 mod defaults;
 mod detect;
+mod wizard_close;
 mod engine;
 mod hook_mode;
 mod hooks;
@@ -79,14 +80,17 @@ fn set_settings(ctl: tauri::State<'_, AppController>, settings: settings::Settin
     ctl.lock().map_err(|e| e.to_string())?.apply(settings).map_err(|e| e.to_string())
 }
 
+// Commands that run wsl.exe are `async`: off the main thread, so the tray and windows never freeze.
+
 /// Hook rows for the Sources pane and the wizard.
-#[tauri::command]
-fn hook_rows(ctl: tauri::State<'_, AppController>) -> Vec<hooks::HookRow> {
+#[tauri::command(async)]
+fn hook_rows(app: AppHandle) -> Vec<hooks::HookRow> {
+    let ctl = app.state::<AppController>();
     let selected = ctl.lock().map(|c| c.current().sources.wsl_distros.clone()).unwrap_or_default();
     hooks::rows(&hooks::real_env(), &selected, &hooks::running_distros())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn hook_action(id: String, action: String) -> hooks::HookRow {
     hooks::act(&hooks::real_env(), &id, hooks::parse_action(&action), &hooks::running_distros())
 }
@@ -106,13 +110,14 @@ fn show_settings(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn detect_env() -> detect::Environment {
     detect::environment()
 }
 
 #[tauri::command]
 fn hide_wizard(app: AppHandle) {
+    app.state::<wizard_close::CloseGuard>().reset();
     if let Some(w) = app.get_webview_window("wizard") {
         let _ = w.hide();
     }
@@ -129,7 +134,7 @@ fn light_status(state: tauri::State<'_, PopoverState>) -> LightStatus {
 }
 
 /// WSL distros for the Sources pane: every installed one (except Docker's), and whether it runs.
-#[tauri::command]
+#[tauri::command(async)]
 fn wsl_distros() -> Vec<serde_json::Value> {
     let running = hooks::running_distros();
     hooks::all_distros()
@@ -237,12 +242,20 @@ fn main() {
             };
             let icon = tray::build_tray(&handle, tx.clone(), on_left_click, |app| popover::toggle(app, None), show_settings)?;
             // First run: the wizard. Closing it early saves what was chosen (the page does it).
+            app.manage(wizard_close::CloseGuard::default());
             if let Some(w) = app.get_webview_window("wizard") {
                 let w2 = w.clone();
                 w.on_window_event(move |e| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                         api.prevent_close();
-                        let _ = tauri::Emitter::emit_to(&w2, "wizard", "wizard-closing", ());
+                        match w2.app_handle().state::<wizard_close::CloseGuard>().on_close_requested() {
+                            wizard_close::CloseAction::AskPage => {
+                                let _ = tauri::Emitter::emit_to(&w2, "wizard", "wizard-closing", ());
+                            }
+                            wizard_close::CloseAction::HideNow => {
+                                let _ = w2.hide();
+                            }
+                        }
                     }
                 });
                 if first_run {

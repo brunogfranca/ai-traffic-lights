@@ -122,12 +122,12 @@ pub fn all_distros() -> Vec<String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let out = std::process::Command::new("wsl.exe")
-            .args(["-l", "--quiet"])
-            .env("WSL_UTF8", "1")
-            .creation_flags(0x0800_0000)
-            .output();
-        out.map(|o| aitl_sources::wsl::distros::parse_running(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+        let mut c = std::process::Command::new("wsl.exe");
+        c.args(["-l", "--quiet"]).env("WSL_UTF8", "1").creation_flags(0x0800_0000);
+        aitl_sources::wsl::cmd::output_within(&mut c, aitl_sources::wsl::cmd::WSL_LIMIT)
+            .filter(|o| o.status.success())
+            .map(|o| aitl_sources::wsl::distros::parse_running(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or_default()
     }
     #[cfg(not(windows))]
     Vec::new()

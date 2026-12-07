@@ -37,10 +37,13 @@ const tests = {
     assert.match(html, /Install Python 3 in Debian: sudo apt install python3/);
   },
   closing_early_marks_wizard_done() {
-    const out = finish(initialState(mac), settings());
+    const out = finish(initialState(mac), settings(), false);
     assert.equal(out.settings.wizard_done, true);
     assert.equal(out.settings.sources.herdr_app, true);
-    assert.deepEqual(out.installs, ["native"]);
+  },
+  closing_before_the_claude_step_installs_nothing() {
+    assert.deepEqual(finish(initialState(win), settings(), false).installs, []);
+    assert.deepEqual(finish(initialState(win), settings(), true).installs, ["native", "wsl:Ubuntu", "wsl:Debian"]);
   },
   finish_applies_wsl_selection_and_installs() {
     const st = setChoice(initialState(win), "wsl:Debian", false);

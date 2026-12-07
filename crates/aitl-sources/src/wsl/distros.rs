@@ -16,11 +16,10 @@ pub fn parse_running(stdout: &str) -> Vec<String> {
 pub fn list_running() -> std::io::Result<Vec<String>> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let out = std::process::Command::new("wsl.exe")
-        .args(["-l", "--running", "--quiet"])
-        .env("WSL_UTF8", "1")
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()?;
+    let mut c = std::process::Command::new("wsl.exe");
+    c.args(["-l", "--running", "--quiet"]).env("WSL_UTF8", "1").creation_flags(CREATE_NO_WINDOW);
+    let out = super::cmd::output_within(&mut c, super::cmd::WSL_LIMIT)
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::TimedOut, "wsl.exe did not answer"))?;
     Ok(parse_running(&String::from_utf8_lossy(&out.stdout)))
 }
 

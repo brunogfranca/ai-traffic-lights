@@ -40,11 +40,9 @@ pub fn wsl(distro: &str, running: &[String]) -> Option<Location> {
 #[cfg(windows)]
 fn wsl_home(distro: &str) -> Option<String> {
     use std::os::windows::process::CommandExt;
-    let out = std::process::Command::new("wsl.exe")
-        .args(["-d", distro, "-e", "printenv", "HOME"])
-        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-        .output()
-        .ok()?;
+    let mut c = std::process::Command::new("wsl.exe");
+    c.args(["-d", distro, "-e", "printenv", "HOME"]).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let out = crate::wsl::cmd::output_within(&mut c, crate::wsl::cmd::WSL_LIMIT)?;
     let home = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && home.starts_with('/')).then_some(home)
 }

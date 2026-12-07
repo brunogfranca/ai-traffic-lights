@@ -33,12 +33,9 @@ pub fn wsl_info(all: &[String], running: &[String], probe: impl Fn(&str) -> bool
 #[cfg(windows)]
 fn python3_in(distro: &str) -> bool {
     use std::os::windows::process::CommandExt;
-    std::process::Command::new("wsl.exe")
-        .args(["-d", distro, "-e", "python3", "--version"])
-        .creation_flags(0x0800_0000)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    let mut c = std::process::Command::new("wsl.exe");
+    c.args(["-d", distro, "-e", "python3", "--version"]).creation_flags(0x0800_0000);
+    aitl_sources::wsl::cmd::output_within(&mut c, aitl_sources::wsl::cmd::WSL_LIMIT).is_some_and(|o| o.status.success())
 }
 
 #[cfg(not(windows))]

@@ -64,14 +64,15 @@ export function renderStep(id, state, env) {
   }
 }
 
-/** Settings to save (wizard marked done) and the hook locations to install. */
-export function finish(state, settings) {
+/** Settings to save (wizard marked done) and the hook locations to install.
+ *  hooksConfirmed: the person got past the Claude Code step (closing earlier installs nothing). */
+export function finish(state, settings, hooksConfirmed = true) {
   const next = structuredClone(settings);
   next.sources.herdr_app = state.herdr_app;
   next.sources.herdr_cli = state.herdr_cli;
   const wsl = Object.entries(state.choices).filter(([k, v]) => v && k.startsWith("wsl:")).map(([k]) => k.slice(4));
   next.sources.wsl_distros = wsl;
   next.wizard_done = true;
-  const installs = Object.entries(state.choices).filter(([, v]) => v).map(([k]) => k);
+  const installs = hooksConfirmed ? Object.entries(state.choices).filter(([, v]) => v).map(([k]) => k) : [];
   return { settings: next, installs };
 }

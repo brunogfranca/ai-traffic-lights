@@ -17,13 +17,18 @@ function draw() {
   next.textContent = index === list.length - 1 ? "Finish" : "Next";
 }
 
-async function complete() {
-  if (done) return invoke("hide_wizard");
-  done = true;
-  const out = finish(state, await invoke("get_settings"));
-  await invoke("set_settings", { settings: out.settings });
-  for (const id of out.installs) await invoke("hook_action", { id, action: "install" });
-  await invoke("hide_wizard");
+// finishing: Finish pressed (hooks confirmed) or the window closed (only if past the Claude Code step).
+async function complete(finishing) {
+  if (done || !state) return invoke("hide_wizard");
+  const confirmed = finishing || index > steps(env, state).indexOf("claude");
+  try {
+    const out = finish(state, await invoke("get_settings"), confirmed);
+    await invoke("set_settings", { settings: out.settings });
+    done = true;
+    for (const id of out.installs) await invoke("hook_action", { id, action: "install" });
+  } finally {
+    await invoke("hide_wizard");
+  }
 }
 
 stepEl.addEventListener("change", (e) => {
@@ -33,11 +38,11 @@ stepEl.addEventListener("change", (e) => {
 stepEl.addEventListener("click", (e) => { if (e.target.id === "test-light") invoke("test_light"); });
 back.addEventListener("click", () => { index -= 1; draw(); });
 next.addEventListener("click", () => {
-  if (index === steps(env, state).length - 1) complete();
+  if (index === steps(env, state).length - 1) complete(true);
   else { index += 1; draw(); }
 });
 // Closing early keeps what was chosen so far.
-listen("wizard-closing", complete);
+listen("wizard-closing", () => complete(false));
 
 env = await invoke("detect_env");
 state = initialState(env);
