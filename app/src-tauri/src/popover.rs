@@ -117,6 +117,7 @@ pub(crate) fn macos_major() -> u32 {
 /// The panel class lives in its own module: the macro imports names (such as
 /// `Message`) that would clash with ours.
 #[cfg(target_os = "macos")]
+#[allow(clippy::unused_unit)] // the tauri_panel! event syntax spells out `-> ()`
 mod mac_panel {
     tauri_nspanel::tauri_panel! {
         panel!(PopoverPanel {
