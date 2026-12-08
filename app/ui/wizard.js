@@ -8,6 +8,10 @@ const back = document.getElementById("back");
 const next = document.getElementById("next");
 let env = null, state = null, index = 0, done = false, drawSeq = 0, shownLight = null;
 
+// Focus ring only after Tab (see signal.css); nothing stays focused once the window hides.
+document.addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.dataset.kbd = "1"; });
+document.addEventListener("pointerdown", () => { delete document.documentElement.dataset.kbd; });
+window.addEventListener("blur", () => { document.activeElement?.blur(); delete document.documentElement.dataset.kbd; });
 invoke("os_style").then((s) => { if (s) document.documentElement.dataset.os = s; });
 
 async function draw() {

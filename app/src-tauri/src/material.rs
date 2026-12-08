@@ -1,5 +1,6 @@
 //! The OS material behind our transparent windows: Liquid Glass (macOS 26+) or
-//! vibrancy (older macOS), Mica on Windows 11, nothing on Windows 10 (the page is solid).
+//! vibrancy (older macOS), Acrylic on Windows 11 22H2+ (Mica on 21H2), nothing on
+//! Windows 10 (the page is solid).
 
 use tauri::WebviewWindow;
 
@@ -8,6 +9,8 @@ pub enum Material {
     LiquidGlass,
     Vibrancy,
     Mica,
+    /// See-through blur of what's behind the window (Windows 11 22H2+, drawn by DWM).
+    Acrylic,
     Solid,
 }
 
@@ -25,10 +28,14 @@ pub const POPOVER: Look = Look { radius: Some(18.0), dark: Some(true) };
 pub const SIGNAL: Look = Look { radius: None, dark: Some(true) };
 
 /// `os_style` is what `popover::os_style` reports: "mac", "win" (Windows 11) or "win10".
-pub fn choose(os_style: &str, macos_major: u32) -> Material {
+/// `version` is the macOS major version, or the Windows build number.
+pub fn choose(os_style: &str, version: u32) -> Material {
     match os_style {
-        "mac" if macos_major >= 26 => Material::LiquidGlass,
+        "mac" if version >= 26 => Material::LiquidGlass,
         "mac" => Material::Vibrancy,
+        // From build 22523 DWM draws Acrylic itself (smooth when dragged); before that
+        // window-vibrancy falls back to an older API that lags, so 21H2 keeps Mica.
+        "win" if version >= 22523 => Material::Acrylic,
         "win" => Material::Mica,
         _ => Material::Solid,
     }
@@ -38,13 +45,20 @@ pub fn choose(os_style: &str, macos_major: u32) -> Material {
 pub fn apply(w: &WebviewWindow, look: Look) {
     let Look { radius, dark } = look;
     #[cfg(target_os = "macos")]
-    let major = crate::popover::macos_major();
-    #[cfg(not(target_os = "macos"))]
-    let major = 0;
-    match choose(crate::popover::os_style(), major) {
+    let version = crate::popover::macos_major();
+    #[cfg(windows)]
+    let version = crate::popover::windows_build();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let version = 0;
+    match choose(crate::popover::os_style(), version) {
         #[cfg(windows)]
         Material::Mica => {
             let _ = window_vibrancy::apply_mica(w, dark);
+        }
+        // Dark comes from the window's theme (set_theme), which the callers set first.
+        #[cfg(windows)]
+        Material::Acrylic => {
+            let _ = window_vibrancy::apply_acrylic(w, None);
         }
         #[cfg(target_os = "macos")]
         Material::LiquidGlass => {
@@ -83,7 +97,9 @@ mod tests {
     fn material_per_platform() {
         assert_eq!(choose("mac", 26), Material::LiquidGlass);
         assert_eq!(choose("mac", 15), Material::Vibrancy);
-        assert_eq!(choose("win", 0), Material::Mica);
+        assert_eq!(choose("win", 22000), Material::Mica, "Windows 11 21H2: Acrylic would lag when dragged");
+        assert_eq!(choose("win", 22523), Material::Acrylic, "22H2+: system Acrylic, see-through");
+        assert_eq!(choose("win", 26300), Material::Acrylic);
         assert_eq!(choose("win10", 0), Material::Solid);
     }
 }

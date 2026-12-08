@@ -133,18 +133,24 @@ pub fn os_style() -> &'static str {
     }
 }
 
+/// The Windows build number (e.g. 26100), asked once without a console window; 0 if unknown.
 #[cfg(windows)]
-fn windows_11() -> bool {
+pub(crate) fn windows_build() -> u32 {
     use std::os::windows::process::CommandExt;
     use std::sync::OnceLock;
-    // Asked once, without a console window. Windows 11 reports build 22000 or later.
-    static IS_11: OnceLock<bool> = OnceLock::new();
-    *IS_11.get_or_init(|| {
+    static BUILD: OnceLock<u32> = OnceLock::new();
+    *BUILD.get_or_init(|| {
         let out = std::process::Command::new("cmd").args(["/c", "ver"]).creation_flags(0x0800_0000).output();
         out.ok()
             .and_then(|o| String::from_utf8_lossy(&o.stdout).split('.').nth(2).and_then(|b| b.trim_end_matches(']').trim().parse::<u32>().ok()))
-            .is_some_and(|build| build >= 22000)
+            .unwrap_or(0)
     })
+}
+
+/// Windows 11 reports build 22000 or later.
+#[cfg(windows)]
+fn windows_11() -> bool {
+    windows_build() >= 22000
 }
 
 #[cfg(not(windows))]
