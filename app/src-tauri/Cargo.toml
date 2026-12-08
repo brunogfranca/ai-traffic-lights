@@ -26,5 +26,9 @@ tauri-plugin-updater = "2"
 tauri-plugin-opener = "2"
 hidapi = "2"
 
+[target.'cfg(windows)'.dependencies]
+# Rounded corners for the frameless popover (same version window-vibrancy uses).
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }

@@ -41,6 +41,32 @@ pub fn choose(os_style: &str, version: u32) -> Material {
     }
 }
 
+/// Frameless windows (the popover) only get rounded corners on Windows 11 if asked;
+/// without them the Acrylic glass shows square corners around the rounded page.
+pub fn wants_round_corners(os_style: &str) -> bool {
+    os_style == "win"
+}
+
+/// Asks Windows 11 to round `w`'s corners (the standard 8 px, which popover.css matches).
+pub fn round_corners(w: &WebviewWindow) {
+    if !wants_round_corners(crate::popover::os_style()) {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+        if let Ok(hwnd) = w.hwnd() {
+            let pref = DWMWCP_ROUND;
+            // SAFETY: a valid window handle and a pointer to a DWORD-sized value, as the API requires.
+            unsafe {
+                DwmSetWindowAttribute(hwnd.0 as _, DWMWA_WINDOW_CORNER_PREFERENCE as u32, &pref as *const _ as _, std::mem::size_of_val(&pref) as u32);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = w;
+}
+
 /// Puts the material behind `w`.
 pub fn apply(w: &WebviewWindow, look: Look) {
     let Look { radius, dark } = look;
@@ -91,6 +117,13 @@ mod tests {
         assert_eq!(POPOVER.dark, Some(true), "the popover is dark in both OS modes since v0.1.1");
         assert_eq!(POPOVER.radius, Some(18.0));
         assert_eq!(SIGNAL.dark, Some(true));
+    }
+
+    #[test]
+    fn frameless_windows_ask_windows_11_for_round_corners() {
+        assert!(wants_round_corners("win"), "Windows 11 only rounds framed windows by itself");
+        assert!(!wants_round_corners("win10"), "Windows 10 has no rounded corners");
+        assert!(!wants_round_corners("mac"));
     }
 
     #[test]
