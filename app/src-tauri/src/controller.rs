@@ -14,6 +14,8 @@ pub trait Targets: Send {
     fn left_click(&mut self, l: LeftClick);
     /// Start at login on or off (registers this exe, so it also follows a moved app).
     fn autostart(&mut self, on: bool);
+    /// "Install updates automatically" on or off.
+    fn auto_update(&mut self, on: bool);
 }
 
 pub struct Controller<T: Targets> {
@@ -55,6 +57,9 @@ impl<T: Targets> Controller<T> {
         if new.start_at_login != self.current.start_at_login {
             self.targets.autostart(new.start_at_login);
         }
+        if new.auto_update != self.current.auto_update {
+            self.targets.auto_update(new.auto_update);
+        }
         if new.left_click != self.current.left_click {
             self.targets.left_click(new.left_click);
         }
@@ -85,6 +90,7 @@ mod tests {
         fn wsl(&mut self, d: Vec<String>) { self.0.lock().unwrap().0.push(format!("wsl {d:?}")); }
         fn left_click(&mut self, l: LeftClick) { self.0.lock().unwrap().0.push(format!("left {l:?}")); }
         fn autostart(&mut self, on: bool) { self.0.lock().unwrap().0.push(format!("autostart {on}")); }
+        fn auto_update(&mut self, on: bool) { self.0.lock().unwrap().0.push(format!("auto_update {on}")); }
     }
 
     fn detected() -> SourcesConfig {
@@ -113,6 +119,15 @@ mod tests {
         s.light.max_pct = 50;
         ctl.apply(s).unwrap();
         assert!(!calls(&c).iter().any(|x| x.starts_with("autostart")), "unrelated change leaves autostart alone");
+    }
+
+    #[test]
+    fn auto_update_change_reaches_target() {
+        let (mut ctl, c) = rig("autoupd");
+        let mut s = ctl.current().clone();
+        s.auto_update = false;
+        ctl.apply(s).unwrap();
+        assert_eq!(calls(&c), vec!["auto_update false"]);
     }
 
     #[test]

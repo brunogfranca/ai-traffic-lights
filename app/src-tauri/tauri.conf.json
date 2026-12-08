@@ -60,6 +60,18 @@
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFQzc1N0ZBNEZFN0RBRDUKUldUVjJ1ZFArbGZIUG4rS2pkYkNmY2xkajc3QnNrZWFMYm1aclBpQS9RM3kyejZqWlhhSjljSDEK",
+      "endpoints": [
+        "https://github.com/brunogfranca/ai-traffic-lights/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

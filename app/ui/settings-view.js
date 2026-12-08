@@ -17,11 +17,26 @@ const row = (label, control, note = "") =>
 
 const card = (title, inner) => `<section class="card"><h3>${title}</h3>${inner}</section>`;
 
-export function renderGeneral(s, version) {
+/** The update line and its button, from the app's UpdateStatus. */
+function updateRow(u) {
+  const st = u?.state ?? "Idle";
+  const check = (dis = false) => `<button type="button" class="btn" id="check-updates"${dis ? " disabled" : ""}>Check now</button>`;
+  const install = (label) => `<button type="button" class="btn primary" id="install-update">${label}</button>`;
+  switch (st) {
+    case "Checking": return row("Checking…", check(true));
+    case "Available": return row(`Version ${esc(u.version)} is available`, install("Install and restart"));
+    case "Downloading": return row(`Downloading… ${Number(u.pct) || 0}%`, check(true));
+    case "Ready": return row(`Version ${esc(u.version)} is ready`, install("Restart now"), "Restarts by itself when no session needs you");
+    case "Error": return row("Couldn't check for updates", check(), esc(u.message ?? ""));
+    case "UpToDate": return row("You're up to date", check());
+    default: return row("Updates", check(), "Checks every few hours");
+  }
+}
+
+export function renderGeneral(s, version, update) {
   return (
     `<section class="hero"><div class="appicon"><span class="orb green sm"></span></div>` +
-    `<div class="grow"><h2>AI Traffic Lights</h2><small>Version ${esc(version)}</small></div>` +
-    `<button type="button" class="btn" disabled>Check for updates</button></section>` +
+    `<div class="grow"><h2>AI Traffic Lights</h2><small>Version ${esc(version)}</small></div></section>` +
     `<div class="cols">` +
     card("Behaviour",
       row("Clicking the icon",
@@ -29,8 +44,9 @@ export function renderGeneral(s, version) {
         "Right-click always opens the menu") +
       row("Start at login", sw("start_at_login", s.start_at_login), "Opens AI Traffic Lights when you sign in")) +
     card("Updates",
-      row("Install updates automatically", sw("auto_update", s.auto_update, true), "Applies once installed") +
-      row("Release notes", `<button type="button" class="btn" disabled>View</button>`, `What changed in ${esc(version)}`)) +
+      updateRow(update) +
+      row("Install updates automatically", sw("auto_update", s.auto_update), "Installs when no session needs you") +
+      row("Release notes", `<button type="button" class="btn" id="release-notes">View</button>`, `What changed in ${esc(version)}`)) +
     `</div>`
   );
 }

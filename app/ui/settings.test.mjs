@@ -14,9 +14,24 @@ const tests = {
     const html = renderGeneral(base(), "0.1.0");
     assert.match(html, /<option value="ShowSessions" selected>Show sessions<\/option>/);
     assert.match(html, /Right-click always opens the menu/);
-    assert.match(html, /Applies once installed/);
     assert.match(html, /Version 0\.1\.0/);
     assert.match(html, />Behaviour<.*>Updates</s);
+  },
+  general_update_states() {
+    let html = renderGeneral(base(), "0.1.0", { state: "UpToDate" });
+    assert.match(html, /You&#39;re up to date|You're up to date/);
+    assert.match(html, /<button type="button" class="btn" id="check-updates">Check now<\/button>/);
+    html = renderGeneral(base(), "0.1.0", { state: "Available", version: "0.2.0" });
+    assert.match(html, /Version 0\.2\.0 is available/);
+    assert.match(html, /id="install-update"/);
+    html = renderGeneral(base(), "0.1.0", { state: "Checking" });
+    assert.match(html, /Checking…/);
+    assert.match(html, /id="check-updates" disabled/);
+    html = renderGeneral(base(), "0.1.0", { state: "Error", message: "offline" });
+    assert.match(html, /Couldn&#39;t check for updates|Couldn't check for updates/);
+    assert.match(html, /role="switch" data-field="auto_update" aria-checked="true"><i>/, "auto update switch enabled");
+    assert.match(html, /id="release-notes">View/);
+    assert.ok(!html.includes("Applies once installed"));
   },
   sources_shows_herdr_app_machines_note() {
     const html = renderSources(base(), [], []);

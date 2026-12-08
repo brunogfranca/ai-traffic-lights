@@ -7,6 +7,7 @@ const pane = document.getElementById("pane");
 let settings = null;
 let current = "general";
 let version = "";
+let update = null;
 let shownLight = null;
 // Hook rows and distros take a moment (they ask WSL): show the last ones at once, then refresh.
 let hookCache = null, distroCache = null;
@@ -20,7 +21,7 @@ async function draw() {
   const focus = focusKey(document.activeElement); // keyboard users keep their place
   const show = (h) => { pane.innerHTML = h; if (focus) pane.querySelector(focus)?.focus(); };
   let html = "";
-  if (current === "general") html = renderGeneral(settings, version);
+  if (current === "general") html = renderGeneral(settings, version, update);
   if (current === "sources") {
     show(renderSources(settings, hookCache, distroCache)); // at once: cached or loading rows
     const [rows, distros] = await Promise.all([invoke("hook_rows"), invoke("wsl_distros")]);
@@ -74,6 +75,12 @@ pane.addEventListener("click", async (e) => {
     draw();
   } else if (b.id === "test-light") {
     invoke("test_light");
+  } else if (b.id === "check-updates") {
+    invoke("check_updates");
+  } else if (b.id === "install-update") {
+    invoke("install_update");
+  } else if (b.id === "release-notes") {
+    invoke("open_release_notes");
   }
 });
 
@@ -95,9 +102,14 @@ setInterval(async () => {
 async function reload() {
   settings = await invoke("get_settings");
   version = await invoke("get_version");
+  update = await invoke("update_status");
   document.getElementById("ver").textContent = `v${version}`;
   draw();
 }
+listen("update-status", (e) => {
+  update = e.payload;
+  if (current === "general") draw();
+});
 listen("settings-opened", (e) => {
   const pane = e.payload?.pane;
   if (pane) {

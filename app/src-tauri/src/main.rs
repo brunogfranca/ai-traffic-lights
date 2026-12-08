@@ -16,6 +16,7 @@ mod light;
 mod popover;
 mod settings;
 mod tray;
+mod updates;
 
 use aitl_core::{Config, TrayView};
 use engine::{run_engine, Input, Sinks};
@@ -66,6 +67,9 @@ impl controller::Targets for AppTargets {
         if let Ok(mut left) = self.left.lock() {
             *left = l;
         }
+    }
+    fn auto_update(&mut self, on: bool) {
+        self.app.state::<updates::Updates>().auto.store(on, std::sync::atomic::Ordering::SeqCst);
     }
     fn autostart(&mut self, on: bool) {
         use tauri_plugin_autostart::ManagerExt;
@@ -216,6 +220,8 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_positioner::init());
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
@@ -236,7 +242,11 @@ fn main() {
             wsl_distros,
             test_light,
             detect_env,
-            hide_wizard
+            hide_wizard,
+            updates::update_status,
+            updates::check_updates,
+            updates::install_update,
+            updates::open_release_notes
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -318,10 +328,12 @@ fn main() {
                     }
                 });
             }
+            app.manage(updates::Updates::new(current.auto_update));
             let mut ctl = controller::Controller::new(current, AppTargets { tx: tx.clone(), app: handle.clone(), left }, path);
             ctl.sync_platform();
             app.manage(Mutex::new(ctl));
             offer_hook_repair(handle.clone());
+            updates::start(handle.clone());
             let (msg_tx, msg_rx) = mpsc::channel();
             let hub = aitl_sources::hub::start(sources, msg_tx)?;
             app.manage(Mutex::new(Some(hub)));
