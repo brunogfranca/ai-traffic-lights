@@ -124,7 +124,9 @@ pub fn run_session(t: &mut dyn HerdrTransport, out: &Sender<Message>, stop: &Ato
                         st.conns.push(Some(c.tx));
                         main_id = Some(id);
                     }
-                    Err(e) => return SessionEnd::Failed(format!("global subscription: {e}")),
+                    // The snapshot already reached the core: Herdr going away now is a
+                    // lost session, so the supervisor reports it gone if it stays gone.
+                    Err(_) => return SessionEnd::Lost,
                 }
                 for p in panes.iter().filter(|p| p.agent.is_some()) {
                     st.subscribe(t, &p.pane_id);
