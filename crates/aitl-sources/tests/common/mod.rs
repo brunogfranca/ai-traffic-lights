@@ -30,18 +30,24 @@ impl FakeHerdr {
         let (s, c) = (stop.clone(), conns.clone());
         std::thread::spawn(move || {
             for conn in listener.incoming() {
-                if s.load(Ordering::SeqCst) { break; }
                 let Ok(conn) = conn else { continue };
-                c.lock().unwrap().push(conn.try_clone().unwrap());
+                // Checked under the lock kill() holds, so a connection accepted while
+                // the server is being killed is shut too (it used to keep a session alive).
+                let mut list = c.lock().unwrap();
+                if s.load(Ordering::SeqCst) { let _ = conn.shutdown(std::net::Shutdown::Both); break; }
+                list.push(conn.try_clone().unwrap());
+                drop(list);
                 std::thread::spawn(move || serve(conn));
             }
         });
         FakeHerdr { path, stop, conns }
     }
     pub fn kill(self) {
+        let conns = self.conns.lock().unwrap();
         self.stop.store(true, Ordering::SeqCst);
+        for c in conns.iter() { let _ = c.shutdown(std::net::Shutdown::Both); }
+        drop(conns);
         let _ = UnixStream::connect(&self.path); // wake accept
-        for c in self.conns.lock().unwrap().iter() { let _ = c.shutdown(std::net::Shutdown::Both); }
         let _ = std::fs::remove_file(&self.path);
     }
 }
@@ -87,18 +93,24 @@ impl FakeCore {
         let (s, c) = (stop.clone(), conns.clone());
         std::thread::spawn(move || {
             for conn in listener.incoming() {
-                if s.load(Ordering::SeqCst) { break; }
                 let Ok(conn) = conn else { continue };
-                c.lock().unwrap().push(conn.try_clone().unwrap());
+                // Checked under the lock kill() holds, so a connection accepted while
+                // the server is being killed is shut too (it used to keep a session alive).
+                let mut list = c.lock().unwrap();
+                if s.load(Ordering::SeqCst) { let _ = conn.shutdown(std::net::Shutdown::Both); break; }
+                list.push(conn.try_clone().unwrap());
+                drop(list);
                 std::thread::spawn(move || serve_core(conn, generation));
             }
         });
         FakeCore { path, stop, conns }
     }
     pub fn kill(self) {
+        let conns = self.conns.lock().unwrap();
         self.stop.store(true, Ordering::SeqCst);
-        let _ = UnixStream::connect(&self.path);
-        for c in self.conns.lock().unwrap().iter() { let _ = c.shutdown(std::net::Shutdown::Both); }
+        for c in conns.iter() { let _ = c.shutdown(std::net::Shutdown::Both); }
+        drop(conns);
+        let _ = UnixStream::connect(&self.path); // wake accept
         let _ = std::fs::remove_file(&self.path);
     }
 }
