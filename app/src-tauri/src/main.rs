@@ -111,12 +111,29 @@ fn open_settings(app: AppHandle) {
 }
 
 fn show_settings(app: &AppHandle) {
+    show_settings_on(app, None);
+}
+
+/// Opens Settings, optionally on a given pane ("general", "light", "sources").
+fn show_settings_on(app: &AppHandle, pane: Option<&str>) {
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
-        let _ = tauri::Emitter::emit_to(app, "settings", "settings-opened", ());
+        let _ = tauri::Emitter::emit_to(app, "settings", "settings-opened", serde_json::json!({ "pane": pane }));
     }
+}
+
+/// Spec §5.4: re-check hooks after start; if some need repair, offer it (open Sources).
+fn offer_hook_repair(app: AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        let selected = app.state::<AppController>().lock().map(|c| c.current().sources.wsl_distros.clone()).unwrap_or_default();
+        if hooks::needs_attention(&hooks::rows(&hooks::real_env(), &selected, &hooks::running_distros())) {
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || show_settings_on(&a, Some("sources")));
+        }
+    });
 }
 
 #[tauri::command(async)]
@@ -184,6 +201,9 @@ impl Sinks for AppSinks {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = hook_mode::hook_mode(&args) {
+        std::process::exit(code);
+    }
+    if let Some(code) = hook_mode::admin_mode(&args) {
         std::process::exit(code);
     }
 
@@ -301,6 +321,7 @@ fn main() {
             let mut ctl = controller::Controller::new(current, AppTargets { tx: tx.clone(), app: handle.clone(), left }, path);
             ctl.sync_platform();
             app.manage(Mutex::new(ctl));
+            offer_hook_repair(handle.clone());
             let (msg_tx, msg_rx) = mpsc::channel();
             let hub = aitl_sources::hub::start(sources, msg_tx)?;
             app.manage(Mutex::new(Some(hub)));

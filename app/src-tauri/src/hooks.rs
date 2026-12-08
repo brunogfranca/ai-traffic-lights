@@ -82,9 +82,23 @@ fn desired_for(env: &HookEnv, native: bool) -> Value {
     }
 }
 
+/// Why hooks can't point at `exe` right now, if they can't. A macOS app opened
+/// straight from Downloads or a DMG runs from a temporary "App Translocation"
+/// path that disappears when it quits, so hooks pointing there would break.
+pub fn install_blocker(exe: &Path) -> Option<&'static str> {
+    exe.to_string_lossy()
+        .contains("/AppTranslocation/")
+        .then_some("Move AI Traffic Lights to Applications, then open it again.")
+}
+
 /// Runs `action` at one location (`Check` only reads).
 pub fn act(env: &HookEnv, id: &str, action: Action, running: &[String]) -> HookRow {
     if id == "native" {
+        if matches!(action, Action::Install) {
+            if let Some(why) = install_blocker(&env.exe) {
+                return HookRow { id: id.into(), label: native_label().into(), status: RowStatus::Error(why.into()) };
+            }
+        }
         let status = status_of(apply(&env.native, action, &desired_for(env, true)));
         return HookRow { id: id.into(), label: native_label().into(), status };
     }
@@ -143,6 +157,19 @@ pub fn parse_action(a: &str) -> Action {
 }
 
 /// One row per location: this computer, then each selected WSL distro.
+/// Removes our hooks from this computer and from every `installed` distro that is
+/// running (a stopped one is left alone: its hook script fails open). Used on uninstall.
+pub fn remove_all(env: &HookEnv, running: &[String], installed: &[String]) -> Vec<HookRow> {
+    let mut out = vec![act(env, "native", Action::Remove, running)];
+    out.extend(installed.iter().filter(|d| running.contains(d)).map(|d| act(env, &format!("wsl:{d}"), Action::Remove, running)));
+    out
+}
+
+/// True if any location's hooks need repair (the app then offers it at start).
+pub fn needs_attention(rows: &[HookRow]) -> bool {
+    rows.iter().any(|r| r.status == RowStatus::NeedsRepair)
+}
+
 pub fn rows(env: &HookEnv, selected_wsl: &[String], running: &[String]) -> Vec<HookRow> {
     let mut out = vec![act(env, "native", Action::Check, running)];
     out.extend(selected_wsl.iter().map(|d| act(env, &format!("wsl:{d}"), Action::Check, running)));
@@ -206,6 +233,44 @@ mod tests {
         let e = env("install", Arc::default());
         assert_eq!(act(&e, "native", Action::Install, &[]).status, RowStatus::Installed);
         assert_eq!(rows(&e, &[], &[])[0].status, RowStatus::Installed);
+    }
+
+    const TRANSLOCATED: &str = "/private/var/folders/x/AppTranslocation/ABC/d/AI Traffic Lights.app/Contents/MacOS/aitl";
+
+    #[test]
+    fn install_refused_from_translocated_path() {
+        let mut e = env("transloc", Arc::default());
+        e.exe = PathBuf::from(TRANSLOCATED);
+        let Location::Native(file) = &e.native else { unreachable!() };
+        assert_eq!(act(&e, "native", Action::Install, &[]).status,
+            RowStatus::Error("Move AI Traffic Lights to Applications, then open it again.".into()));
+        assert!(!file.exists(), "settings file untouched");
+    }
+
+    #[test]
+    fn remove_still_allowed_when_translocated() {
+        let mut e = env("transloc-rm", Arc::default());
+        act(&e, "native", Action::Install, &[]);
+        e.exe = PathBuf::from(TRANSLOCATED);
+        assert_eq!(act(&e, "native", Action::Remove, &[]).status, RowStatus::NotInstalled);
+    }
+
+    #[test]
+    fn remove_all_skips_stopped_distros() {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let mut e = env("rmall", Arc::default());
+        let s2 = seen.clone();
+        e.wsl_location = Box::new(move |d: &str, _r: &[String]| { s2.lock().unwrap().push(d.into()); None });
+        let rows = remove_all(&e, &["Ubuntu".into()], &["Ubuntu".into(), "Old".into()]);
+        assert_eq!(rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["native", "wsl:Ubuntu"]);
+        assert_eq!(*seen.lock().unwrap(), vec!["Ubuntu".to_string()], "the stopped distro is never touched");
+    }
+
+    #[test]
+    fn needs_attention_only_for_needs_repair() {
+        let r = |s: RowStatus| HookRow { id: "x".into(), label: "x".into(), status: s };
+        assert!(!needs_attention(&[r(RowStatus::NotInstalled), r(RowStatus::NotRunning), r(RowStatus::Installed)]));
+        assert!(needs_attention(&[r(RowStatus::Installed), r(RowStatus::NeedsRepair)]));
     }
 
     #[test]

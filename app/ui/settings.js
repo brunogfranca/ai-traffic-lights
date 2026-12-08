@@ -98,5 +98,12 @@ async function reload() {
   document.getElementById("ver").textContent = `v${version}`;
   draw();
 }
-listen("settings-opened", reload);
+listen("settings-opened", (e) => {
+  const pane = e.payload?.pane;
+  if (pane) {
+    current = pane;
+    for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-selected", t.dataset.pane === pane);
+  }
+  reload();
+});
 reload();

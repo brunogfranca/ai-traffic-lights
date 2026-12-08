@@ -31,9 +31,33 @@ fn run(args: &[String]) {
     send(&endpoint, &encode(&line), Duration::from_millis(300));
 }
 
+/// `aitl uninstall-hooks --aitl-v1` (run by the Windows uninstaller).
+pub fn is_uninstall(args: &[String]) -> bool {
+    args.get(1).map(String::as_str) == Some("uninstall-hooks")
+}
+
+/// `Some(0)` after removing our hooks everywhere reachable, if `args` asked for it.
+/// Never fails visibly: an uninstaller must not get stuck on us.
+pub fn admin_mode(args: &[String]) -> Option<i32> {
+    if !is_uninstall(args) {
+        return None;
+    }
+    let _ = std::panic::catch_unwind(|| {
+        crate::hooks::remove_all(&crate::hooks::real_env(), &crate::hooks::running_distros(), &crate::hooks::all_distros())
+    });
+    Some(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uninstall_hooks_args_recognized() {
+        assert!(is_uninstall(&["aitl".into(), "uninstall-hooks".into(), "--aitl-v1".into()]));
+        assert!(!is_uninstall(&["aitl".into()]));
+        assert!(!is_uninstall(&["aitl".into(), "hook".into(), "done".into()]));
+    }
 
     #[test]
     fn non_hook_args_return_none() {
