@@ -32,6 +32,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('name = "aitl-app"\nversion = "9.87.6"', lock)
         self.assertEqual(lock.count('version = "9.87.6"'), 1, "other packages untouched")
 
+    def test_reads_current_version(self):
+        self.assertEqual(release.current_version(self.tmp), json.loads((self.tmp / FILES[0]).read_text(encoding="utf-8"))["version"])
+        release.set_version(self.tmp, "9.87.6")
+        self.assertEqual(release.current_version(self.tmp), "9.87.6")
+
     def test_rejects_non_semver(self):
         for bad in ["1.2", "v9.87.6", "1.2.3-beta", ""]:
             with self.assertRaises(SystemExit):

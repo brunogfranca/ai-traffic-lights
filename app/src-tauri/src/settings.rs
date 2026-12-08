@@ -30,13 +30,15 @@ pub struct SourceSettings {
 pub struct Settings {
     pub version: u32,
     pub left_click: LeftClick,
-    /// Stored now; applied by the installer work (Plan 5).
     pub start_at_login: bool,
-    /// Stored now; applied by the updater work (Plan 5).
     pub auto_update: bool,
     pub sources: SourceSettings,
     pub light: LightConfig,
     pub wizard_done: bool,
+    /// Hook locations the person installed ("native", "wsl:<distro>"): if they go
+    /// missing, the app offers to put them back.
+    #[serde(default)]
+    pub hooks_wanted: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +65,7 @@ pub fn defaults_from(detected: &SourcesConfig) -> Settings {
         },
         light: LightConfig::default(),
         wizard_done: false,
+        hooks_wanted: Vec::new(),
     }
 }
 

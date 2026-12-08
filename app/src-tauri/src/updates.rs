@@ -39,6 +39,16 @@ pub fn may_restart(h: &Headline) -> bool {
     matches!(h, Headline::AllQuiet)
 }
 
+/// A new check would throw away work in progress (or a downloaded update).
+pub fn should_check(st: &UpdateStatus) -> bool {
+    !matches!(st, UpdateStatus::Checking | UpdateStatus::Downloading { .. } | UpdateStatus::Ready { .. })
+}
+
+/// Install a downloaded update now? Only with automatic updates still on, and quiet.
+pub fn auto_install_now(st: &UpdateStatus, auto: bool, h: &Headline) -> bool {
+    matches!(st, UpdateStatus::Ready { .. }) && auto && may_restart(h)
+}
+
 // ---------- runtime (plugin calls; checked by the owner, Plan 5 Task 7) ----------
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,21 +62,40 @@ pub struct Updates {
     status: Mutex<UpdateStatus>,
     /// The update found by the last check, and its downloaded installer once fetched.
     pending: Mutex<Option<(Update, Option<Vec<u8>>)>>,
+    /// One check, download or install at a time (a double click must not install twice).
+    busy: AtomicBool,
     /// Mirrors the "Install updates automatically" setting.
     pub auto: Arc<AtomicBool>,
 }
 
 impl Updates {
     pub fn new(auto: bool) -> Self {
-        Updates { status: Mutex::new(UpdateStatus::Idle), pending: Mutex::new(None), auto: Arc::new(AtomicBool::new(auto)) }
+        Updates { status: Mutex::new(UpdateStatus::Idle), pending: Mutex::new(None), busy: AtomicBool::new(false), auto: Arc::new(AtomicBool::new(auto)) }
     }
 }
 
 fn set(app: &AppHandle, st: UpdateStatus) {
     if let Ok(mut s) = app.state::<Updates>().status.lock() {
+        if *s == st {
+            return; // e.g. the same download % again: no redraw
+        }
         *s = st.clone();
     }
     let _ = app.emit_to("settings", "update-status", st);
+}
+
+fn status(app: &AppHandle) -> UpdateStatus {
+    app.state::<Updates>().status.lock().map(|s| s.clone()).unwrap_or(UpdateStatus::Idle)
+}
+
+/// Runs `f` unless another check/download/install is running.
+async fn exclusive<F: std::future::Future<Output = ()>>(app: &AppHandle, f: F) {
+    let u = app.state::<Updates>();
+    if u.busy.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        return;
+    }
+    f.await;
+    u.busy.store(false, Ordering::SeqCst);
 }
 
 /// The popover's last headline, if the engine has drawn one.
@@ -77,6 +106,9 @@ fn headline(app: &AppHandle) -> Option<Headline> {
 
 /// Checks GitHub; `auto` decides between showing and installing.
 async fn check(app: &AppHandle, auto: bool) {
+    if !should_check(&status(app)) {
+        return;
+    }
     set(app, UpdateStatus::Checking);
     let found = match app.updater() {
         Ok(u) => u.check().await,
@@ -132,7 +164,8 @@ async fn download(app: &AppHandle) -> bool {
     }
 }
 
-/// Installs the downloaded update and restarts. On Windows the installer closes the app itself.
+/// Installs the downloaded update and restarts. On Windows `install` runs the
+/// installer and exits this process itself, so `restart` is only reached on macOS.
 fn install_and_restart(app: &AppHandle) {
     let pending = app.state::<Updates>().pending.lock().ok().and_then(|mut p| p.take());
     if let Some((update, Some(bytes))) = pending {
@@ -150,14 +183,13 @@ pub fn start(app: AppHandle) {
         std::thread::sleep(Duration::from_secs(30));
         let mut since_check = Duration::from_secs(6 * 3600);
         loop {
+            let auto = app.state::<Updates>().auto.load(Ordering::SeqCst);
             if since_check >= Duration::from_secs(6 * 3600) {
-                let auto = app.state::<Updates>().auto.load(Ordering::SeqCst);
-                tauri::async_runtime::block_on(check(&app, auto));
+                tauri::async_runtime::block_on(exclusive(&app, check(&app, auto)));
                 since_check = Duration::ZERO;
             }
-            let ready = matches!(*app.state::<Updates>().status.lock().unwrap_or_else(|e| e.into_inner()), UpdateStatus::Ready { .. });
-            if ready && headline(&app).is_some_and(|h| may_restart(&h)) {
-                install_and_restart(&app);
+            if headline(&app).is_some_and(|h| auto_install_now(&status(&app), auto, &h)) {
+                tauri::async_runtime::block_on(exclusive(&app, async { install_and_restart(&app) }));
             }
             std::thread::sleep(Duration::from_secs(60));
             since_check += Duration::from_secs(60);
@@ -173,16 +205,20 @@ pub fn update_status(app: AppHandle) -> UpdateStatus {
 /// "Check now": always just shows the result.
 #[tauri::command]
 pub async fn check_updates(app: AppHandle) {
-    check(&app, false).await;
+    exclusive(&app, check(&app, false)).await;
 }
 
 /// "Install and restart" / "Restart now": the person asked, so do it now.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) {
-    let downloaded = app.state::<Updates>().pending.lock().ok().is_some_and(|p| matches!(p.as_ref(), Some((_, Some(_)))));
-    if downloaded || download(&app).await {
-        install_and_restart(&app);
-    }
+    let a = app.clone();
+    exclusive(&app, async move {
+        let downloaded = a.state::<Updates>().pending.lock().ok().is_some_and(|p| matches!(p.as_ref(), Some((_, Some(_)))));
+        if downloaded || download(&a).await {
+            install_and_restart(&a);
+        }
+    })
+    .await;
 }
 
 #[tauri::command]
@@ -210,6 +246,26 @@ mod tests {
         assert_eq!(after_check(Some("0.2.0".into()), false), Next::Show(UpdateStatus::Available { version: "0.2.0".into() }));
         assert_eq!(after_check(None, true), Next::Show(UpdateStatus::UpToDate));
         assert_eq!(after_check(None, false), Next::Show(UpdateStatus::UpToDate));
+    }
+
+    #[test]
+    fn a_ready_or_busy_update_is_not_checked_again() {
+        assert!(should_check(&UpdateStatus::Idle));
+        assert!(should_check(&UpdateStatus::UpToDate));
+        assert!(should_check(&UpdateStatus::Error { message: "x".into() }));
+        assert!(should_check(&UpdateStatus::Available { version: "1".into() }));
+        assert!(!should_check(&UpdateStatus::Checking));
+        assert!(!should_check(&UpdateStatus::Downloading { pct: 3 }));
+        assert!(!should_check(&UpdateStatus::Ready { version: "1".into() }), "keeps the download");
+    }
+
+    #[test]
+    fn quiet_install_respects_the_setting() {
+        let ready = UpdateStatus::Ready { version: "1".into() };
+        assert!(auto_install_now(&ready, true, &Headline::AllQuiet));
+        assert!(!auto_install_now(&ready, false, &Headline::AllQuiet), "turned off after downloading");
+        assert!(!auto_install_now(&ready, true, &Headline::AllWorking { count: 1 }));
+        assert!(!auto_install_now(&UpdateStatus::UpToDate, true, &Headline::AllQuiet));
     }
 
     #[test]

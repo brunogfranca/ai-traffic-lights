@@ -1,6 +1,7 @@
 {
   "name": "ai-traffic-lights",
   "private": true,
+  "type": "module",
   "scripts": {
     "tauri": "tauri"
   },

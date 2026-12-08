@@ -156,7 +156,6 @@ pub fn parse_action(a: &str) -> Action {
     }
 }
 
-/// One row per location: this computer, then each selected WSL distro.
 /// Removes our hooks from this computer and from every `installed` distro that is
 /// running (a stopped one is left alone: its hook script fails open). Used on uninstall.
 pub fn remove_all(env: &HookEnv, running: &[String], installed: &[String]) -> Vec<HookRow> {
@@ -165,11 +164,40 @@ pub fn remove_all(env: &HookEnv, running: &[String], installed: &[String]) -> Ve
     out
 }
 
-/// True if any location's hooks need repair (the app then offers it at start).
-pub fn needs_attention(rows: &[HookRow]) -> bool {
-    rows.iter().any(|r| r.status == RowStatus::NeedsRepair)
+/// True if the app should offer repair at start: a location needs repair, or hooks
+/// the person installed (`wanted`) are gone (e.g. a manual Windows upgrade ran the
+/// old uninstaller). Stopped distros don't count.
+pub fn needs_attention(rows: &[HookRow], wanted: &[String]) -> bool {
+    rows.iter().any(|r| r.status == RowStatus::NeedsRepair || (r.status == RowStatus::NotInstalled && wanted.contains(&r.id)))
 }
 
+/// `wanted` after an Install or Remove at `id` finished with `status`.
+pub fn wanted_after(wanted: &[String], id: &str, action: &Action, status: &RowStatus) -> Vec<String> {
+    let mut out: Vec<String> = wanted.iter().filter(|w| *w != id).cloned().collect();
+    let keep = match (action, status) {
+        (Action::Install, RowStatus::Installed) => true,
+        (Action::Remove, RowStatus::NotInstalled) => false,
+        _ => wanted.iter().any(|w| w == id), // failed or a check: unchanged
+    };
+    if keep {
+        let at = wanted.iter().position(|w| w == id).unwrap_or(out.len());
+        out.insert(at.min(out.len()), id.to_string());
+    }
+    out
+}
+
+/// Hooks already installed count as wanted (installs made before this was tracked).
+pub fn seed_wanted(wanted: &[String], rows: &[HookRow]) -> Vec<String> {
+    let mut out = wanted.to_vec();
+    for r in rows.iter().filter(|r| r.status == RowStatus::Installed) {
+        if !out.contains(&r.id) {
+            out.push(r.id.clone());
+        }
+    }
+    out
+}
+
+/// One row per location: this computer, then each selected WSL distro.
 pub fn rows(env: &HookEnv, selected_wsl: &[String], running: &[String]) -> Vec<HookRow> {
     let mut out = vec![act(env, "native", Action::Check, running)];
     out.extend(selected_wsl.iter().map(|d| act(env, &format!("wsl:{d}"), Action::Check, running)));
@@ -266,11 +294,41 @@ mod tests {
         assert_eq!(*seen.lock().unwrap(), vec!["Ubuntu".to_string()], "the stopped distro is never touched");
     }
 
+    fn row(id: &str, s: RowStatus) -> HookRow {
+        HookRow { id: id.into(), label: id.into(), status: s }
+    }
+
     #[test]
     fn needs_attention_only_for_needs_repair() {
-        let r = |s: RowStatus| HookRow { id: "x".into(), label: "x".into(), status: s };
-        assert!(!needs_attention(&[r(RowStatus::NotInstalled), r(RowStatus::NotRunning), r(RowStatus::Installed)]));
-        assert!(needs_attention(&[r(RowStatus::Installed), r(RowStatus::NeedsRepair)]));
+        let r = |s: RowStatus| row("x", s);
+        assert!(!needs_attention(&[r(RowStatus::NotInstalled), r(RowStatus::NotRunning), r(RowStatus::Installed)], &[]));
+        assert!(needs_attention(&[r(RowStatus::Installed), r(RowStatus::NeedsRepair)], &[]));
+    }
+
+    #[test]
+    fn needs_attention_when_a_wanted_hook_was_removed() {
+        // e.g. a manual Windows upgrade ran the old uninstaller
+        let rows = [row("native", RowStatus::NotInstalled), row("wsl:Ubuntu", RowStatus::Installed)];
+        assert!(needs_attention(&rows, &["native".into()]));
+        assert!(!needs_attention(&rows, &["wsl:Ubuntu".into()]));
+        assert!(!needs_attention(&[row("wsl:Old", RowStatus::NotRunning)], &["wsl:Old".into()]), "stopped distros aren't nagged about");
+    }
+
+    #[test]
+    fn wanted_follows_install_and_remove() {
+        let w = wanted_after(&[], "native", &Action::Install, &RowStatus::Installed);
+        assert_eq!(w, vec!["native".to_string()]);
+        let w = wanted_after(&w, "native", &Action::Install, &RowStatus::Installed);
+        assert_eq!(w, vec!["native".to_string()], "no duplicates");
+        assert_eq!(wanted_after(&w, "native", &Action::Install, &RowStatus::Error("x".into())), w, "a failed install changes nothing");
+        assert!(wanted_after(&w, "native", &Action::Remove, &RowStatus::NotInstalled).is_empty());
+    }
+
+    #[test]
+    fn installed_rows_seed_wanted() {
+        let rows = [row("native", RowStatus::Installed), row("wsl:Ubuntu", RowStatus::NotInstalled)];
+        assert_eq!(seed_wanted(&[], &rows), vec!["native".to_string()]);
+        assert_eq!(seed_wanted(&["wsl:Ubuntu".into()], &rows), vec!["wsl:Ubuntu".to_string(), "native".to_string()]);
     }
 
     #[test]

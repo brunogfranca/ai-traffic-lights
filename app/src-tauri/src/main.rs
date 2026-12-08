@@ -89,8 +89,11 @@ fn get_settings(ctl: tauri::State<'_, AppController>) -> Result<settings::Settin
 }
 
 #[tauri::command]
-fn set_settings(ctl: tauri::State<'_, AppController>, settings: settings::Settings) -> Result<(), String> {
-    ctl.lock().map_err(|e| e.to_string())?.apply(settings).map_err(|e| e.to_string())
+fn set_settings(ctl: tauri::State<'_, AppController>, mut settings: settings::Settings) -> Result<(), String> {
+    let mut c = ctl.lock().map_err(|e| e.to_string())?;
+    // The pages never edit hooks_wanted and may hold an older copy: keep the app's.
+    settings.hooks_wanted = c.current().hooks_wanted.clone();
+    c.apply(settings).map_err(|e| e.to_string())
 }
 
 // Commands that run wsl.exe are `async`: off the main thread, so the tray and windows never freeze.
@@ -104,8 +107,19 @@ fn hook_rows(app: AppHandle) -> Vec<hooks::HookRow> {
 }
 
 #[tauri::command(async)]
-fn hook_action(id: String, action: String) -> hooks::HookRow {
-    hooks::act(&hooks::real_env(), &id, hooks::parse_action(&action), &hooks::running_distros())
+fn hook_action(app: AppHandle, id: String, action: String) -> hooks::HookRow {
+    let action = hooks::parse_action(&action);
+    let row = hooks::act(&hooks::real_env(), &id, action, &hooks::running_distros());
+    // Remember what the person installed, so hooks that go missing can be offered back.
+    if let Ok(mut c) = app.state::<AppController>().lock() {
+        let wanted = hooks::wanted_after(&c.current().hooks_wanted, &id, &action, &row.status);
+        if wanted != c.current().hooks_wanted {
+            let mut s = c.current().clone();
+            s.hooks_wanted = wanted;
+            let _ = c.apply(s);
+        }
+    }
+    row
 }
 
 /// Opens (or focuses) the Settings window.
@@ -132,8 +146,22 @@ fn show_settings_on(app: &AppHandle, pane: Option<&str>) {
 fn offer_hook_repair(app: AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(20));
-        let selected = app.state::<AppController>().lock().map(|c| c.current().sources.wsl_distros.clone()).unwrap_or_default();
-        if hooks::needs_attention(&hooks::rows(&hooks::real_env(), &selected, &hooks::running_distros())) {
+        let (selected, wanted) = app
+            .state::<AppController>()
+            .lock()
+            .map(|c| (c.current().sources.wsl_distros.clone(), c.current().hooks_wanted.clone()))
+            .unwrap_or_default();
+        let rows = hooks::rows(&hooks::real_env(), &selected, &hooks::running_distros());
+        // Hooks installed before this was tracked count as wanted.
+        let seeded = hooks::seed_wanted(&wanted, &rows);
+        if seeded != wanted {
+            if let Ok(mut c) = app.state::<AppController>().lock() {
+                let mut s = c.current().clone();
+                s.hooks_wanted = seeded.clone();
+                let _ = c.apply(s);
+            }
+        }
+        if hooks::needs_attention(&rows, &seeded) {
             let a = app.clone();
             let _ = app.run_on_main_thread(move || show_settings_on(&a, Some("sources")));
         }
@@ -202,6 +230,14 @@ impl Sinks for AppSinks {
     }
 }
 
+/// A second launch (or, on macOS, clicking the app while it runs) opens the popover.
+fn show_popover_if_hidden(app: &AppHandle) {
+    let hidden = app.get_webview_window("popover").map(|w| !w.is_visible().unwrap_or(false)).unwrap_or(false);
+    if hidden {
+        popover::toggle(app, None);
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = hook_mode::hook_mode(&args) {
@@ -214,10 +250,9 @@ fn main() {
     // Single instance first: a second launch opens the popover instead of a second app.
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            let hidden = app.get_webview_window("popover").map(|w| !w.is_visible().unwrap_or(false)).unwrap_or(false);
-            if hidden {
-                popover::toggle(app, None);
-            }
+            // macOS calls this off the main thread; window work must happen on it.
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || show_popover_if_hidden(&a));
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -357,6 +392,9 @@ fn main() {
     app.run(|app, event| match event {
         // A tray app keeps running with its popover hidden; only "Quit" exits.
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        // macOS: double-clicking the running app sends "reopen" instead of a second launch.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_popover_if_hidden(app),
         // Quitting: stop the sources (WSL relays included) and turn the light off.
         RunEvent::Exit => {
             if let Some(hub) = app.state::<Mutex<Option<aitl_sources::hub::Hub>>>().lock().ok().and_then(|mut h| h.take()) {

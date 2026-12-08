@@ -56,7 +56,7 @@ jobs:
           repo: ${{ env.RELEASE_REPO }}
           tagName: ${{ github.ref_name }}
           releaseName: "AI Traffic Lights ${{ github.ref_name }}"
-          releaseBody: "Download the installer for your system below. Windows: AI Traffic Lights_x64-setup.exe. Mac: the .dmg."
+          releaseBody: "Download the installer for your system below. Windows: the -setup.exe. Mac: the .dmg."
           releaseDraft: true
           includeUpdaterJson: true
           args: ${{ matrix.args }}

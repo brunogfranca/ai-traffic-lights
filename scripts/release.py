@@ -50,8 +50,15 @@ def set_version(root: pathlib.Path, v: str) -> None:
     lock_path.write_text(lock, encoding="utf-8")
 
 
+def current_version(root: pathlib.Path) -> str:
+    return json.loads((root / CONF).read_text(encoding="utf-8"))["version"]
+
+
 def git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"git {' '.join(args)} failed:\n{r.stderr or r.stdout}")
+    return r.stdout
 
 
 def main(argv: list) -> None:
@@ -60,8 +67,9 @@ def main(argv: list) -> None:
     v = argv[1]
     check_version(v)
     require_clean(git("status", "--porcelain"))
-    set_version(ROOT, v)
-    git("commit", "-am", f"release: v{v}")
+    if current_version(ROOT) != v:  # first release: 0.1.0 is already set
+        set_version(ROOT, v)
+        git("commit", "-am", f"release: v{v}")
     git("tag", "-a", f"v{v}", "-m", f"AI Traffic Lights v{v}")
     print(f"Tagged v{v}. Push with: git push origin main v{v}")
 
