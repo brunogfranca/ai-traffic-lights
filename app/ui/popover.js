@@ -11,16 +11,18 @@ invoke("os_style").then((s) => { if (s) document.documentElement.dataset.os = s;
 
 function draw() {
   if (!latest) return;
+  const focused = document.activeElement?.id; // keyboard users keep their place
   pop.innerHTML = render(latest, Date.now());
+  if (focused) document.getElementById(focused)?.focus();
   document.getElementById("dismiss")?.addEventListener("click", () => invoke("dismiss_all"));
   document.getElementById("gear")?.addEventListener("click", () => invoke("open_settings"));
   invoke("resize", { height: Math.ceil(pop.getBoundingClientRect().height) });
 }
 
-// current_view carries the light's live status (a view's own copy can be stale).
-const refresh = () => invoke("current_view").then((v) => { if (v) { latest = v; draw(); } });
-listen("view", (e) => { latest = e.payload; draw(); });
-refresh();
-window.addEventListener("focus", refresh); // each time the popover opens
-setInterval(() => { if (document.hasFocus()) refresh(); }, 2_000); // light plugged in while open
+// The app pushes a view when sessions change, when the popover opens and when the
+// light's status changes, so the page never polls (a redraw would eat clicks).
+let pushed = false;
+listen("view", (e) => { pushed = true; latest = e.payload; draw(); });
+invoke("current_view").then((v) => { if (v && !pushed) { latest = v; draw(); } });
+document.fonts.ready.then(draw); // re-measure once Space Grotesk is in
 setInterval(draw, 30_000); // keep "12 min" fresh

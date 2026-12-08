@@ -41,10 +41,10 @@ const tests = {
     assert.match(html, /class="orb grey"/);
   },
   shows_light_status() {
-    assert.match(render(payload("AllQuiet", [], "Connected"), 0), /<span class="lchip on" title="Luxafor connected"><i><\/i>Luxafor<\/span>/);
+    assert.match(render(payload("AllQuiet", [], "Connected"), 0), /<span class="lchip on" role="status" title="Luxafor connected" aria-label="Luxafor connected"><i><\/i>Luxafor<\/span>/);
     assert.match(render(payload("AllQuiet", [], "AlsoControlledByLuxaforApp"), 0),
-      /<span class="lchip warn" title="The Luxafor app is also controlling your light; close it so the colours don&#39;t fight\."><i><\/i>Luxafor<\/span>/);
-    assert.match(render(payload("AllQuiet", [], "NotConnected"), 0), /<span class="lchip off" title="No light connected"><i><\/i>No light<\/span>/);
+      /<span class="lchip warn" role="status" title="The Luxafor app is also controlling your light; close it so the colours don&#39;t fight\." aria-label="The Luxafor app is also controlling your light; close it so the colours don&#39;t fight\."><i><\/i>Luxafor<\/span>/);
+    assert.match(render(payload("AllQuiet", [], "NotConnected"), 0), /<span class="lchip off" role="status" title="No light connected" aria-label="No light connected"><i><\/i>No light<\/span>/);
   },
   footer_has_dismiss_and_settings() {
     const html = render(payload("AllQuiet", []), 0);

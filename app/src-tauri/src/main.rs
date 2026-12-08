@@ -369,6 +369,7 @@ fn main() {
             app.manage(Mutex::new(ctl));
             offer_hook_repair(handle.clone());
             updates::start(handle.clone());
+            popover::watch_light(handle.clone());
             let (msg_tx, msg_rx) = mpsc::channel();
             let hub = aitl_sources::hub::start(sources, msg_tx)?;
             app.manage(Mutex::new(Some(hub)));

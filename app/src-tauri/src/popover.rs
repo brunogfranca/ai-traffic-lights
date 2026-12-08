@@ -65,6 +65,44 @@ pub fn with_live_light(mut last: Value, light: LightStatus) -> Value {
     last
 }
 
+/// Remembers the light's last status so only real changes are pushed to the popover.
+#[derive(Default)]
+pub struct LightWatch(Option<LightStatus>);
+
+impl LightWatch {
+    /// True if `s` differs from the last status seen (the first one counts as a change).
+    pub fn update(&mut self, s: LightStatus) -> bool {
+        let changed = self.0 != Some(s);
+        self.0 = Some(s);
+        changed
+    }
+}
+
+/// Sends the popover its last view with the light's live status (nothing before the first view).
+pub fn push_current(app: &AppHandle) {
+    let state = app.state::<PopoverState>();
+    let light = state.light.lock().map(|l| *l).unwrap_or(LightStatus::NotConnected);
+    let last = state.last.lock().ok().and_then(|l| l.clone());
+    if let Some(v) = last {
+        let _ = app.emit_to(LABEL, "view", with_live_light(v, light));
+    }
+}
+
+/// Pushes a fresh view whenever the light connects, disconnects or starts fighting
+/// the Luxafor app (checked every second; cheap: it only reads a shared value).
+pub fn watch_light(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut watch = LightWatch::default();
+        loop {
+            let s = app.state::<PopoverState>().light.lock().map(|l| *l).unwrap_or(LightStatus::NotConnected);
+            if watch.update(s) {
+                push_current(&app);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+}
+
 #[tauri::command]
 pub fn current_view(state: State<'_, PopoverState>) -> Option<Value> {
     let light = state.light.lock().map(|l| *l).unwrap_or(LightStatus::NotConnected);
@@ -216,6 +254,7 @@ pub fn toggle(app: &AppHandle, click_rect: Option<Rect>) {
                 p.hide();
                 return;
             }
+            push_current(app); // opens with the light's live status
             if now_ms().saturating_sub(state.hidden_at.load(Ordering::SeqCst)) < REOPEN_GUARD_MS {
                 return;
             }
@@ -238,6 +277,7 @@ pub fn toggle(app: &AppHandle, click_rect: Option<Rect>) {
     if now_ms().saturating_sub(state.hidden_at.load(Ordering::SeqCst)) < REOPEN_GUARD_MS {
         return;
     }
+    push_current(app); // opens with the light's live status
     // Above a bottom taskbar (below a top one), kept on screen.
     let _ = w.move_window_constrained(Position::TrayCenter);
     let _ = w.show();
@@ -247,6 +287,16 @@ pub fn toggle(app: &AppHandle, click_rect: Option<Rect>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn light_watch_reports_only_changes() {
+        let mut w = LightWatch::default();
+        assert!(w.update(LightStatus::NotConnected), "first look counts as a change");
+        assert!(!w.update(LightStatus::NotConnected));
+        assert!(w.update(LightStatus::Connected), "plugged in");
+        assert!(!w.update(LightStatus::Connected));
+        assert!(w.update(LightStatus::AlsoControlledByLuxaforApp));
+    }
 
     #[test]
     fn current_payload_uses_live_light_status() {

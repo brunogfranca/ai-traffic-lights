@@ -69,7 +69,7 @@ export function render(payload, nowMs) {
     `<div class="hero ${h.colour}"><span class="orb ${h.colour}"></span><div><h1>${esc(h.title)}</h1><small>${esc(h.detail)}</small></div></div>` +
     (rows ? `<div class="list">${rows}</div>` : "") +
     `<div class="pft"><button id="dismiss" class="pbtn" type="button">Dismiss all</button>` +
-    `<span class="lchip ${lc}" title="${esc(lt)}"><i></i>${ll}</span>` +
+    `<span class="lchip ${lc}" role="status" title="${esc(lt)}" aria-label="${esc(lt)}"><i></i>${ll}</span>` +
     `<button id="gear" class="gear" type="button" title="Settings" aria-label="Settings">${GEAR}</button></div>`
   );
 }
