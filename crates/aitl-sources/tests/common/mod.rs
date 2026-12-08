@@ -43,12 +43,13 @@ impl FakeHerdr {
         FakeHerdr { path, stop, conns }
     }
     pub fn kill(self) {
+        // Socket file first: a reconnect must fail, not queue on a server that is
+        // going away (it would hang the session instead of reporting it gone).
+        let _ = std::fs::remove_file(&self.path);
         let conns = self.conns.lock().unwrap();
         self.stop.store(true, Ordering::SeqCst);
         for c in conns.iter() { let _ = c.shutdown(std::net::Shutdown::Both); }
-        drop(conns);
-        let _ = UnixStream::connect(&self.path); // wake accept
-        let _ = std::fs::remove_file(&self.path);
+        // Connections already queued are accepted later and shut by the accept loop.
     }
 }
 
@@ -106,12 +107,13 @@ impl FakeCore {
         FakeCore { path, stop, conns }
     }
     pub fn kill(self) {
+        // Socket file first: a reconnect must fail, not queue on a server that is
+        // going away (it would hang the session instead of reporting it gone).
+        let _ = std::fs::remove_file(&self.path);
         let conns = self.conns.lock().unwrap();
         self.stop.store(true, Ordering::SeqCst);
         for c in conns.iter() { let _ = c.shutdown(std::net::Shutdown::Both); }
-        drop(conns);
-        let _ = UnixStream::connect(&self.path); // wake accept
-        let _ = std::fs::remove_file(&self.path);
+        // Connections already queued are accepted later and shut by the accept loop.
     }
 }
 
