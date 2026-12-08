@@ -6,15 +6,17 @@
   --red: #ff453a; --green: #30d158; --amber: #ffb340; --grey: #6b7280; }
 html, body { margin: 0; background: transparent; overflow: hidden; }
 body { font: 13px/1.4 -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); user-select: none; -webkit-font-smoothing: antialiased; }
-.pop { overflow: hidden; background: rgba(12,13,18,.64); border: 1px solid rgba(255,255,255,.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); box-sizing: border-box; }
+.pop { overflow: hidden; background-color: rgba(12,13,18,.64); border: 1px solid rgba(255,255,255,.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); box-sizing: border-box; }
 [data-os="mac"] .pop { border-radius: 18px; }
-[data-os="win"] .pop { border-radius: 8px; background: rgba(12,13,18,.38); }
-[data-os="win10"] .pop { border-radius: 8px; background: #0c0d10; }
+[data-os="win"] .pop { border-radius: 8px; background-color: rgba(12,13,18,.38); }
+[data-os="win10"] .pop { border-radius: 8px; background-color: #0c0d10; }
+/* The light's glow is painted on the whole popover, centred on the orb, so it fades
+   across the list and the footer instead of stopping at the headline's edge. */
+.pop:has(.hero.red) { background-image: radial-gradient(circle at 35px 35px, rgba(255,69,58,.24), rgba(255,69,58,.08) 120px, transparent 220px); }
+.pop:has(.hero.green) { background-image: radial-gradient(circle at 35px 35px, rgba(48,209,88,.22), rgba(48,209,88,.07) 120px, transparent 220px); }
+.pop:has(.hero.amber) { background-image: radial-gradient(circle at 35px 35px, rgba(255,179,64,.22), rgba(255,179,64,.07) 120px, transparent 220px); }
 
 .hero { display: flex; gap: 14px; align-items: center; padding: 16px 16px 14px; }
-.hero.red { background: radial-gradient(circle at 36px 50%, rgba(255,69,58,.22), transparent 110px); }
-.hero.green { background: radial-gradient(circle at 36px 50%, rgba(48,209,88,.20), transparent 110px); }
-.hero.amber { background: radial-gradient(circle at 36px 50%, rgba(255,179,64,.20), transparent 110px); }
 .hero h1 { margin: 0; font: 600 17px/1.2 "Space Grotesk", system-ui, sans-serif; letter-spacing: -.01em; }
 .hero small { display: block; color: var(--mute); font-size: 12.5px; margin-top: 2px; }
 .orb { flex: none; width: 38px; height: 38px; border-radius: 50%; }
