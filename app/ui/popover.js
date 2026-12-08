@@ -19,6 +19,13 @@ function draw() {
   invoke("resize", { height: Math.ceil(pop.getBoundingClientRect().height) });
 }
 
+// Focus ring only for keyboard users: macOS WebKit shows it for focus restored by
+// code too (it lit "Dismiss all" every time the popover opened).
+document.addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.dataset.kbd = "1"; });
+document.addEventListener("pointerdown", () => { delete document.documentElement.dataset.kbd; });
+// Hidden = closed: nothing should come back focused when it reopens.
+window.addEventListener("blur", () => { document.activeElement?.blur(); delete document.documentElement.dataset.kbd; });
+
 // The app pushes a view when sessions change, when the popover opens and when the
 // light's status changes, so the page never polls (a redraw would eat clicks).
 let pushed = false;

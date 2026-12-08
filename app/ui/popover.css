@@ -45,4 +45,5 @@ body { font: 13px/1.4 -apple-system, "SF Pro Text", "Segoe UI Variable Text", "S
   display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
 .gear svg { fill: none; stroke: #c9cfd8; stroke-width: 1.8; }
 .gear:hover { background: rgba(255,255,255,.12); }
-.pbtn:focus-visible, .gear:focus-visible { outline: 2px solid #7cb4ff; outline-offset: 1px; }
+.pbtn:focus, .gear:focus { outline: none; }
+[data-kbd] .pbtn:focus-visible, [data-kbd] .gear:focus-visible { outline: 2px solid #7cb4ff; outline-offset: 1px; }
