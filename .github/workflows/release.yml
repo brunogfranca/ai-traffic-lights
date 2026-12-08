@@ -1,0 +1,62 @@
+# Signed release builds. Push a tag vX.Y.Z (scripts/release.py makes one) and this
+# builds the macOS DMG (universal, signed, notarized) and the Windows installer,
+# plus latest.json for in-app updates, into a DRAFT release. Publish it by hand.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+# Where releases are published. If the source repo goes private, point this at a
+# public releases repo (and the updater endpoint in tauri.conf.json).
+env:
+  RELEASE_OWNER: brunogfranca
+  RELEASE_REPO: ai-traffic-lights
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - os: windows-latest
+            args: ""
+            targets: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.targets }}" }
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install the Tauri CLI
+        working-directory: app
+        run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: app
+          owner: ${{ env.RELEASE_OWNER }}
+          repo: ${{ env.RELEASE_REPO }}
+          tagName: ${{ github.ref_name }}
+          releaseName: "AI Traffic Lights ${{ github.ref_name }}"
+          releaseBody: "Download the installer for your system below. Windows: AI Traffic Lights_x64-setup.exe. Mac: the .dmg."
+          releaseDraft: true
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}

@@ -1,0 +1,45 @@
+# Tests on every push and pull request to main: the core and sources on Linux,
+# the app on Windows and macOS (the only macOS compile check besides the owner's Mac).
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Rust tests (core, sources)
+        run: cargo test --workspace --exclude aitl-app
+      - name: UI tests
+        run: for t in app/ui/*.test.mjs; do node "$t"; done
+      - name: Release script tests
+        run: python3 -m unittest scripts/test_release.py
+
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy
+        run: cargo clippy -p aitl-app --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test -p aitl-app
