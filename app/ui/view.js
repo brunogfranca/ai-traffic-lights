@@ -33,11 +33,16 @@ function hero(headline) {
   return { colour: "amber", title: "All working", detail: n === 1 ? "1 session busy" : `${n} sessions busy`, name: null, status: null };
 }
 
-function lightText(status) {
-  if (status === "Connected") return "Luxafor ●";
-  if (status === "AlsoControlledByLuxaforApp") return "The Luxafor app is also controlling your light; close it so the colours don't fight.";
-  return "";
+/** The light indicator: [class, label, tooltip]. */
+function lightChip(status) {
+  if (status === "Connected") return ["on", "Luxafor", "Luxafor connected"];
+  if (status === "AlsoControlledByLuxaforApp")
+    return ["warn", "Luxafor", "The Luxafor app is also controlling your light; close it so the colours don't fight."];
+  return ["off", "No light", "No light connected"];
 }
+
+const GEAR = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"></circle>' +
+  '<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"></path></svg>';
 
 export function render(payload, nowMs) {
   const { view, light_status } = payload;
@@ -55,15 +60,16 @@ export function render(payload, nowMs) {
     .map((r) => {
       const waiting = r.acknowledged && r.status === "Blocked";
       const label = waiting ? "Waiting" : LABEL[r.status] ?? r.status;
-      return `<div class="prow${waiting ? " dim" : ""}"><span class="dot ${COLOUR[r.status] ?? "grey"}"></span>` +
-        `<span class="name">${esc(r.name)}</span><small>${esc(label)} · ${elapsed(r.since_ms, nowMs)}</small></div>`;
+      return `<div class="srow${waiting ? " dim" : ""}"><span class="dot ${COLOUR[r.status] ?? "grey"}"></span>` +
+        `<b>${esc(r.name)}</b><small>${esc(label)} · ${elapsed(r.since_ms, nowMs)}</small></div>`;
     })
     .join("");
-  const light = lightText(light_status);
+  const [lc, ll, lt] = lightChip(light_status);
   return (
-    `<div class="hero"><span class="big ${h.colour}"></span><div><b>${esc(h.title)}</b><small>${esc(h.detail)}</small></div></div>` +
-    rows +
+    `<div class="hero ${h.colour}"><span class="orb ${h.colour}"></span><div><h1>${esc(h.title)}</h1><small>${esc(h.detail)}</small></div></div>` +
+    (rows ? `<div class="list">${rows}</div>` : "") +
     `<div class="pft"><button id="dismiss" class="pbtn" type="button">Dismiss all</button>` +
-    `<span class="light">${esc(light)}</span><button id="gear" class="gear" type="button" title="Settings" aria-label="Settings">⚙︎</button></div>`
+    `<span class="lchip ${lc}" title="${esc(lt)}"><i></i>${ll}</span>` +
+    `<button id="gear" class="gear" type="button" title="Settings" aria-label="Settings">${GEAR}</button></div>`
   );
 }

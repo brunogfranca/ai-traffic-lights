@@ -17,6 +17,10 @@ function draw() {
   invoke("resize", { height: Math.ceil(pop.getBoundingClientRect().height) });
 }
 
+// current_view carries the light's live status (a view's own copy can be stale).
+const refresh = () => invoke("current_view").then((v) => { if (v) { latest = v; draw(); } });
 listen("view", (e) => { latest = e.payload; draw(); });
-invoke("current_view").then((v) => { if (v) { latest = v; draw(); } });
+refresh();
+window.addEventListener("focus", refresh); // each time the popover opens
+setInterval(() => { if (document.hasFocus()) refresh(); }, 2_000); // light plugged in while open
 setInterval(draw, 30_000); // keep "12 min" fresh

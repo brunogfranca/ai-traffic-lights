@@ -1,28 +1,48 @@
-/* The window is transparent; the OS draws Liquid Glass (macOS) or Mica (Windows) behind it. */
-:root { color-scheme: light dark; --ink: #1d1d1f; --mute: #555; --line: rgba(0,0,0,.08); --btn: rgba(255,255,255,.6); --btn-ink: #1d1d1f; }
-@media (prefers-color-scheme: dark) { :root { --ink: #f2f2f2; --mute: #b5b5b5; --line: rgba(255,255,255,.12); --btn: rgba(255,255,255,.14); --btn-ink: #f2f2f2; } }
+/* Popover, "Signal" look (option A, chosen 2026-12-08; same palette as signal.css).
+   The window is transparent; the OS draws Liquid Glass (macOS) or dark Mica (Windows 11)
+   behind it. Always dark, like Settings and the wizard. */
+@font-face { font-family: "Space Grotesk"; src: url("fonts/space-grotesk.woff2") format("woff2"); font-weight: 300 700; font-display: block; }
+:root { color-scheme: dark; --ink: #e9edf2; --mute: #b9c0ca; --line: rgba(255,255,255,.07); --panel: rgba(18,20,27,.84); --edge: rgba(255,255,255,.10);
+  --red: #ff453a; --green: #30d158; --amber: #ffb340; --grey: #6b7280; }
 html, body { margin: 0; background: transparent; overflow: hidden; }
-body { font: 13px/1.35 -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: var(--ink); user-select: none; }
-.pop { overflow: hidden; }
+body { font: 13px/1.4 -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); user-select: none; -webkit-font-smoothing: antialiased; }
+.pop { overflow: hidden; background: rgba(12,13,18,.64); border: 1px solid rgba(255,255,255,.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); box-sizing: border-box; }
 [data-os="mac"] .pop { border-radius: 18px; }
-[data-os="win"] .pop { border-radius: 8px; }
-[data-os="win10"] .pop { border-radius: 8px; background: light-dark(#f3f3f3, #202020); }
-.hero { display: flex; gap: 11px; align-items: center; padding: 14px 14px 10px; }
-.hero b { font-size: 15px; display: block; }
-.hero small { color: var(--mute); font-size: 12px; }
-.big { width: 30px; height: 30px; border-radius: 50%; flex: none; }
-.prow { display: flex; gap: 9px; align-items: center; padding: 7px 14px; border-top: 1px solid var(--line); }
-.prow.dim { opacity: .55; }
-.prow .name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prow small { color: var(--mute); white-space: nowrap; }
+[data-os="win"] .pop { border-radius: 8px; background: rgba(12,13,18,.38); }
+[data-os="win10"] .pop { border-radius: 8px; background: #0c0d10; }
+
+.hero { display: flex; gap: 14px; align-items: center; padding: 16px 16px 14px; }
+.hero.red { background: radial-gradient(circle at 36px 50%, rgba(255,69,58,.22), transparent 110px); }
+.hero.green { background: radial-gradient(circle at 36px 50%, rgba(48,209,88,.20), transparent 110px); }
+.hero.amber { background: radial-gradient(circle at 36px 50%, rgba(255,179,64,.20), transparent 110px); }
+.hero h1 { margin: 0; font: 600 17px/1.2 "Space Grotesk", system-ui, sans-serif; letter-spacing: -.01em; }
+.hero small { display: block; color: var(--mute); font-size: 12.5px; margin-top: 2px; }
+.orb { flex: none; width: 38px; height: 38px; border-radius: 50%; }
+.orb.red { background: radial-gradient(circle at 38% 34%, #ffc2bd, #ff453a 50%, #a3150d); box-shadow: 0 0 19px 4px rgba(255,69,58,.45); }
+.orb.green { background: radial-gradient(circle at 38% 34%, #b6ffc8, #30d158 46%, #0f8a35); box-shadow: 0 0 19px 4px rgba(48,209,88,.45); }
+.orb.amber { background: radial-gradient(circle at 38% 34%, #ffe1a8, #ffb340 48%, #b36b00); box-shadow: 0 0 19px 4px rgba(255,179,64,.45); }
+.orb.grey { background: radial-gradient(circle at 38% 34%, #9ca3af, #4b5563 55%, #1f2937); }
+
+.list { margin: 0 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--edge); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.srow { display: flex; gap: 10px; align-items: center; padding: 9px 12px; }
+.srow + .srow { border-top: 1px solid var(--line); }
+.srow.dim { opacity: .55; }
+.srow b { flex: 1; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow small { color: var(--mute); font-size: 12px; white-space: nowrap; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.red { background: #e5322d; } .green { background: #12a150; } .amber { background: #f5a800; } .grey { background: #9a9aa0; }
-.big.red { box-shadow: 0 0 14px #e5322d; } .big.green { box-shadow: 0 0 14px #12a150; } .big.amber { box-shadow: 0 0 14px #f5a800; }
-.pft { display: flex; gap: 10px; align-items: center; padding: 8px 14px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--mute); }
-.pft .light { flex: 1; text-align: right; }
-.pbtn { font: inherit; font-size: 12px; padding: 4px 11px; border: 1px solid var(--line); background: var(--btn); color: var(--btn-ink); cursor: pointer; }
-[data-os="mac"] .pbtn { border-radius: 999px; }
-[data-os="win"] .pbtn, [data-os="win10"] .pbtn { border-radius: 4px; }
-.pbtn:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
-.gear { border: 0; background: none; color: var(--mute); font-size: 15px; cursor: pointer; padding: 2px 4px; }
-.gear:hover { color: var(--ink); }
+.red { --c: var(--red); } .green { --c: var(--green); } .amber { --c: var(--amber); } .grey { --c: var(--grey); }
+.dot { background: var(--c); } .dot:not(.grey) { box-shadow: 0 0 8px var(--c); }
+
+.pft { display: flex; gap: 10px; align-items: center; padding: 12px; }
+.pbtn { font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 12px; min-height: 32px; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: var(--ink); }
+.pbtn:hover { background: rgba(255,255,255,.12); }
+.lchip { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mute); }
+.lchip i { width: 7px; height: 7px; border-radius: 50%; background: var(--grey); }
+.lchip.on i { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.lchip.warn i { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.gear { flex: none; width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.gear svg { fill: none; stroke: #c9cfd8; stroke-width: 1.8; }
+.gear:hover { background: rgba(255,255,255,.12); }
+.pbtn:focus-visible, .gear:focus-visible { outline: 2px solid #7cb4ff; outline-offset: 1px; }

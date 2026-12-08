@@ -55,9 +55,20 @@ pub fn dismiss_all(state: State<'_, PopoverState>) {
     }
 }
 
+/// The last payload with the light's status as it is now. The engine only sends a
+/// view when sessions change, so the status inside it can be stale (e.g. the light
+/// connected after the last view: the popover would show it as off forever).
+pub fn with_live_light(mut last: Value, light: LightStatus) -> Value {
+    if let Some(obj) = last.as_object_mut() {
+        obj.insert("light_status".into(), json!(light));
+    }
+    last
+}
+
 #[tauri::command]
 pub fn current_view(state: State<'_, PopoverState>) -> Option<Value> {
-    state.last.lock().ok().and_then(|l| l.clone())
+    let light = state.light.lock().map(|l| *l).unwrap_or(LightStatus::NotConnected);
+    state.last.lock().ok().and_then(|l| l.clone()).map(|v| with_live_light(v, light))
 }
 
 /// The page reports its content height; the window follows (no empty space).
@@ -160,6 +171,7 @@ mod mac_panel {
 
 pub fn setup_popover(app: &AppHandle) -> tauri::Result<()> {
     let w = app.get_webview_window(LABEL).ok_or(tauri::Error::WindowNotFound)?;
+    let _ = w.set_theme(Some(tauri::Theme::Dark)); // the popover is always dark (Signal look)
     crate::material::apply(&w, crate::material::POPOVER);
     #[cfg(target_os = "macos")]
     mac_panel::make_panel(&w);
@@ -230,4 +242,18 @@ pub fn toggle(app: &AppHandle, click_rect: Option<Rect>) {
     let _ = w.move_window_constrained(Position::TrayCenter);
     let _ = w.show();
     let _ = w.set_focus();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn current_payload_uses_live_light_status() {
+        let view = aitl_core::TrayView { headline: aitl_core::Headline::AllQuiet, rows: vec![] };
+        let stale = payload(&view, LightStatus::NotConnected);
+        let fresh = with_live_light(stale, LightStatus::Connected);
+        assert_eq!(fresh["light_status"], "Connected");
+        assert_eq!(fresh["view"]["headline"], "AllQuiet", "the view itself is unchanged");
+    }
 }

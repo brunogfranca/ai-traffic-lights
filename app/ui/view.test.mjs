@@ -12,19 +12,20 @@ const tests = {
     const html = render(payload({ NeedsYou: { name: "ibe-back" } }, [row("ibe-back", "Blocked", 0)]), 4 * MIN);
     assert.match(html, /1 session needs you/);
     assert.match(html, /ibe-back is waiting for permission/);
-    assert.match(html, /class="big red"/);
+    assert.match(html, /class="orb red"/);
   },
   lists_other_sessions_with_elapsed() {
     const rows = [row("ibe-back", "Blocked", 0), row("kindred", "Done", 10 * MIN - 5_000), row("ajenda", "Working", -2 * MIN)];
     const html = render(payload({ NeedsYou: { name: "ibe-back" } }, rows), 10 * MIN);
-    assert.match(html, /kindred<\/span><small>Done · just now/);
-    assert.match(html, /ajenda<\/span><small>Working · 12 min/);
-    assert.equal((html.match(/class="prow/g) || []).length, 2, "hero session not repeated in the list");
+    assert.match(html, /kindred<\/b><small>Done · just now/);
+    assert.match(html, /ajenda<\/b><small>Working · 12 min/);
+    assert.equal((html.match(/class="srow/g) || []).length, 2, "hero session not repeated in the list");
+    assert.match(html, /<div class="list">/);
   },
   dims_acknowledged_waiting_rows() {
     const rows = [row("ajenda", "Working", 0), row("ibe-back", "Blocked", 0, true)];
     const html = render(payload({ AllWorking: { count: 1 } }, rows), 3 * MIN);
-    assert.match(html, /class="prow dim"[^>]*>.*ibe-back<\/span><small>Waiting · 3 min/s);
+    assert.match(html, /class="srow dim"[^>]*>.*ibe-back<\/b><small>Waiting · 3 min/s);
   },
   escapes_session_names() {
     const evil = '<script>alert("x")</script>';
@@ -36,12 +37,19 @@ const tests = {
     const html = render(payload("AllQuiet", []), 0);
     assert.match(html, /All quiet/);
     assert.match(html, /No active sessions/);
-    assert.ok(!html.includes('class="prow'));
+    assert.ok(!html.includes('class="list"'), "no empty session panel");
+    assert.match(html, /class="orb grey"/);
   },
   shows_light_status() {
-    assert.match(render(payload("AllQuiet", [], "Connected"), 0), /Luxafor ●/);
-    assert.match(render(payload("AllQuiet", [], "AlsoControlledByLuxaforApp"), 0), /Luxafor app is also controlling your light/);
-    assert.ok(!render(payload("AllQuiet", [], "NotConnected"), 0).includes("Luxafor"));
+    assert.match(render(payload("AllQuiet", [], "Connected"), 0), /<span class="lchip on" title="Luxafor connected"><i><\/i>Luxafor<\/span>/);
+    assert.match(render(payload("AllQuiet", [], "AlsoControlledByLuxaforApp"), 0),
+      /<span class="lchip warn" title="The Luxafor app is also controlling your light; close it so the colours don&#39;t fight\."><i><\/i>Luxafor<\/span>/);
+    assert.match(render(payload("AllQuiet", [], "NotConnected"), 0), /<span class="lchip off" title="No light connected"><i><\/i>No light<\/span>/);
+  },
+  footer_has_dismiss_and_settings() {
+    const html = render(payload("AllQuiet", []), 0);
+    assert.match(html, /<button id="dismiss" class="pbtn" type="button">Dismiss all<\/button>/);
+    assert.match(html, /<button id="gear" class="gear" type="button" title="Settings" aria-label="Settings"><svg/);
   },
 };
 

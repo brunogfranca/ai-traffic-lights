@@ -19,8 +19,8 @@ pub struct Look {
     pub dark: Option<bool>,
 }
 
-/// The popover follows the system theme (its stylesheet does too).
-pub const POPOVER: Look = Look { radius: Some(18.0), dark: None };
+/// The popover: rounded glass, always dark (Signal look, like Settings and the wizard).
+pub const POPOVER: Look = Look { radius: Some(18.0), dark: Some(true) };
 /// Settings and the wizard: the dark "Signal" look.
 pub const SIGNAL: Look = Look { radius: None, dark: Some(true) };
 
@@ -73,8 +73,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn popover_follows_the_system_theme_signal_windows_are_dark() {
-        assert_eq!(POPOVER.dark, None, "None lets Mica/vibrancy follow light or dark mode");
+    fn popover_and_signal_windows_are_dark() {
+        assert_eq!(POPOVER.dark, Some(true), "the popover is dark in both OS modes since v0.1.1");
         assert_eq!(POPOVER.radius, Some(18.0));
         assert_eq!(SIGNAL.dark, Some(true));
     }
