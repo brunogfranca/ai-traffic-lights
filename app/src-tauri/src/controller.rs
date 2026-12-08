@@ -12,6 +12,8 @@ pub trait Targets: Send {
     fn herdr_app(&mut self, on: bool, m: Machines);
     fn wsl(&mut self, distros: Vec<String>);
     fn left_click(&mut self, l: LeftClick);
+    /// Start at login on or off (registers this exe, so it also follows a moved app).
+    fn autostart(&mut self, on: bool);
 }
 
 pub struct Controller<T: Targets> {
@@ -23,6 +25,11 @@ pub struct Controller<T: Targets> {
 impl<T: Targets> Controller<T> {
     pub fn new(current: Settings, targets: T, path: PathBuf) -> Self {
         Controller { current, targets, path }
+    }
+
+    /// At startup: make OS-level state match the settings (the exe may have moved).
+    pub fn sync_platform(&mut self) {
+        self.targets.autostart(self.current.start_at_login);
     }
 
     pub fn current(&self) -> &Settings {
@@ -44,6 +51,9 @@ impl<T: Targets> Controller<T> {
         }
         if n.wsl_distros != old.wsl_distros {
             self.targets.wsl(n.wsl_distros.clone());
+        }
+        if new.start_at_login != self.current.start_at_login {
+            self.targets.autostart(new.start_at_login);
         }
         if new.left_click != self.current.left_click {
             self.targets.left_click(new.left_click);
@@ -74,6 +84,7 @@ mod tests {
         fn herdr_app(&mut self, on: bool, m: Machines) { self.0.lock().unwrap().0.push(format!("herdr_app {on} {m:?}")); }
         fn wsl(&mut self, d: Vec<String>) { self.0.lock().unwrap().0.push(format!("wsl {d:?}")); }
         fn left_click(&mut self, l: LeftClick) { self.0.lock().unwrap().0.push(format!("left {l:?}")); }
+        fn autostart(&mut self, on: bool) { self.0.lock().unwrap().0.push(format!("autostart {on}")); }
     }
 
     fn detected() -> SourcesConfig {
@@ -90,6 +101,25 @@ mod tests {
 
     fn calls(c: &Arc<Mutex<Calls>>) -> Vec<String> {
         std::mem::take(&mut c.lock().unwrap().0)
+    }
+
+    #[test]
+    fn start_at_login_change_reaches_autostart() {
+        let (mut ctl, c) = rig("autostart");
+        let mut s = ctl.current().clone();
+        s.start_at_login = false;
+        ctl.apply(s.clone()).unwrap();
+        assert_eq!(calls(&c), vec!["autostart false"]);
+        s.light.max_pct = 50;
+        ctl.apply(s).unwrap();
+        assert!(!calls(&c).iter().any(|x| x.starts_with("autostart")), "unrelated change leaves autostart alone");
+    }
+
+    #[test]
+    fn startup_sync_reapplies_autostart() {
+        let (mut ctl, c) = rig("sync");
+        ctl.sync_platform();
+        assert_eq!(calls(&c), vec!["autostart true"]);
     }
 
     #[test]

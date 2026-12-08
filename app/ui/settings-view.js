@@ -27,7 +27,7 @@ export function renderGeneral(s, version) {
       row("Clicking the icon",
         `<select data-field="left_click">${opt("ShowSessions", "Show sessions", s.left_click)}${opt("DismissAll", "Dismiss all", s.left_click)}</select>`,
         "Right-click always opens the menu") +
-      row("Start at login", sw("start_at_login", s.start_at_login, true), "Applies once installed")) +
+      row("Start at login", sw("start_at_login", s.start_at_login), "Opens AI Traffic Lights when you sign in")) +
     card("Updates",
       row("Install updates automatically", sw("auto_update", s.auto_update, true), "Applies once installed") +
       row("Release notes", `<button type="button" class="btn" disabled>View</button>`, `What changed in ${esc(version)}`)) +

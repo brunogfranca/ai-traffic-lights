@@ -67,6 +67,14 @@ impl controller::Targets for AppTargets {
             *left = l;
         }
     }
+    fn autostart(&mut self, on: bool) {
+        use tauri_plugin_autostart::ManagerExt;
+        let a = self.app.autolaunch();
+        let r = if on { a.enable() } else { a.disable() };
+        if let Err(e) = r {
+            eprintln!("start at login: {e}");
+        }
+    }
 }
 
 type AppController = Mutex<controller::Controller<AppTargets>>;
@@ -179,7 +187,16 @@ fn main() {
         std::process::exit(code);
     }
 
-    let builder = tauri::Builder::default().plugin(tauri_plugin_positioner::init());
+    // Single instance first: a second launch opens the popover instead of a second app.
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            let hidden = app.get_webview_window("popover").map(|w| !w.is_visible().unwrap_or(false)).unwrap_or(false);
+            if hidden {
+                popover::toggle(app, None);
+            }
+        }))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_positioner::init());
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
 
@@ -281,7 +298,9 @@ fn main() {
                     }
                 });
             }
-            app.manage(Mutex::new(controller::Controller::new(current, AppTargets { tx: tx.clone(), app: handle.clone(), left }, path)));
+            let mut ctl = controller::Controller::new(current, AppTargets { tx: tx.clone(), app: handle.clone(), left }, path);
+            ctl.sync_platform();
+            app.manage(Mutex::new(ctl));
             let (msg_tx, msg_rx) = mpsc::channel();
             let hub = aitl_sources::hub::start(sources, msg_tx)?;
             app.manage(Mutex::new(Some(hub)));
