@@ -18,7 +18,11 @@ fn home(name: &str) -> PathBuf {
 }
 
 fn relay_cmd(home: &Path, herdr: &Path) -> Command {
-    let script = std::env::temp_dir().join(format!("aitl-relay-{}.py", std::process::id()));
+    // One script file per relay: tests run in parallel, and rewriting a shared file
+    // while another python3 is reading it made relays exit without saying hello.
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let script = std::env::temp_dir().join(format!("aitl-relay-{}-{n}.py", std::process::id()));
     std::fs::write(&script, RELAY_PY).unwrap();
     let mut c = Command::new("python3");
     c.arg("-u").arg(script).env("HOME", home).env("HERDR_SOCKET_PATH", herdr);
