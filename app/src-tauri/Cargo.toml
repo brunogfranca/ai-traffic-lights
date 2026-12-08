@@ -1,6 +1,6 @@
 [package]
 name = "aitl-app"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 description = "AI Traffic Lights: tray app, popover and light."
 publish = false
