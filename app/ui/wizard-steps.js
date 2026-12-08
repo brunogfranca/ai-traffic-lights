@@ -59,7 +59,8 @@ export function renderStep(id, state, env, lightStatus = "NotConnected") {
       return head("Do you use Herdr?", "We found what's on this computer and switched it on.") +
         `<section class="card">` +
         check("herdr_app", "Herdr app", state.herdr_app, env.herdr_app ? "Found on this computer" : "Not found") +
-        check("herdr_cli", "Herdr (command-line workspace)", state.herdr_cli, env.herdr_cli ? "Found on this computer" : "Not found") +
+        check("herdr_cli", "Herdr (command-line workspace)", state.herdr_cli,
+          env.herdr_cli ? (env.herdr_cli_where ? `Found in ${esc(env.herdr_cli_where)}` : "Found on this computer") : "Not found") +
         `</section><p class="note">Claude Code hooks stay installed as a backup for sessions outside Herdr.</p>`;
     case "claude":
       return head("Claude Code", "Add our hooks where you run Claude Code:") +

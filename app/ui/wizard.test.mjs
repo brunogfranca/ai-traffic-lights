@@ -24,6 +24,10 @@ const tests = {
     assert.match(html, /role="switch" data-choice="herdr_cli" aria-checked="false"/);
     assert.match(html, /Claude Code hooks stay installed as a backup for sessions outside Herdr\./);
   },
+  herdr_step_says_where_cli_was_found() {
+    const env = { ...win, herdr_cli: true, herdr_cli_where: "WSL: Debian" };
+    assert.match(renderStep("herdr", initialState(env), env), /Found in WSL: Debian/);
+  },
   claude_step_lists_locations_checked_by_default() {
     const html = renderStep("claude", initialState(win), win);
     assert.match(html, /data-choice="native" aria-checked="true"/);
