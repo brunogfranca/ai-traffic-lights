@@ -42,6 +42,8 @@ pub struct Core {
     blink: Option<Blink>,
     /// Last light sent to the shell; `None` means nothing sent yet.
     last_light: Option<Option<Rgb>>,
+    /// Alerts announced since the last batch of effects.
+    alerts: Vec<Status>,
 }
 
 impl Core {
@@ -58,6 +60,7 @@ impl Core {
             last_wake: None,
             blink: None,
             last_light: None,
+            alerts: Vec::new(),
         }
     }
 
@@ -122,7 +125,7 @@ impl Core {
     }
 
     fn effects(&mut self, now: u64) -> Vec<Effect> {
-        let mut out = Vec::new();
+        let mut out: Vec<Effect> = self.alerts.drain(..).map(Effect::Alert).collect();
         let light = self.current_light(now);
         if self.last_light != Some(light) {
             self.last_light = Some(light);
@@ -184,6 +187,9 @@ impl Core {
 
     /// Called when a session enters `status`: starts a blink if its mode blinks.
     fn announce(&mut self, status: Status, now: u64) {
+        if status != Status::Working {
+            self.alerts.push(status);
+        }
         if blinks(self.config.light.mode(status)) {
             self.blink = Some(Blink {
                 base: status.base_rgb(),

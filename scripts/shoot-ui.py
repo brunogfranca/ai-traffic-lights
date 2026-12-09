@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI = ROOT / "app" / "ui"
@@ -53,7 +54,8 @@ STATES = {
 SETTINGS = {"version": 1, "left_click": "ShowSessions", "start_at_login": True, "auto_update": True, "wizard_done": True,
             "hooks_wanted": ["native"],
             "sources": {"herdr_app": True, "herdr_app_machines": "All", "herdr_cli": False, "wsl_distros": ["Ubuntu"]},
-            "light": {"max_pct": 100, "dimmed_pct": 15, "blocked": "BlinkThenDim", "done": "BlinkThenDim", "working": "Dim"}}
+            "light": {"max_pct": 100, "dimmed_pct": 15, "blocked": "BlinkThenDim", "done": "BlinkThenDim", "working": "Dim"},
+            "sound": {"blocked": {"sound": "Pulse", "volume": 80, "muted": False}, "done": {"sound": "Chime", "volume": 50, "muted": False}}}
 
 PAGES = {  # page -> (html file, viewport width, height)
     "popover": ("index.html", 600, 420),
@@ -143,6 +145,8 @@ def shoot(args, site, port, out_dir, browser, is_win):
     # A fresh browser profile per attempt: a previous headless browser that is still
     # closing keeps its profile locked, and a new one would hand off to it and exit.
     for attempt in range(3):
+        if attempt:
+            time.sleep(2)  # let the previous headless browser finish closing
         tag = f"aitl-shoot-{os.getpid()}-{name}-{attempt}"
         profile = (win_temp() + "\\" + tag) if is_win else str(out_dir / ".profiles" / tag)
         cmd = browser + ["--headless=new", "--disable-gpu", "--hide-scrollbars", f"--force-device-scale-factor={args.scale}",

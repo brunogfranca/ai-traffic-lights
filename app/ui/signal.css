@@ -105,6 +105,16 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 
+/* Sound rows under a status's light modes (Settings → Light) */
+.snd { border-top: 1px solid var(--hair); padding: 12px 0 14px; display: flex; flex-direction: column; gap: 10px; }
+.sndrow { display: flex; align-items: center; gap: 8px; }
+.sndrow > span { width: 48px; font-size: 12.5px; color: var(--mute); }
+.sndrow select { flex: 1; min-width: 0; }
+.sndrow input[type="range"] { flex: 1; }
+.sndrow b { width: 38px; text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sndrow.off input[type="range"], .sndrow.off b { opacity: .45; }
+.btn.icon { padding: 0; width: 34px; min-height: 34px; display: flex; align-items: center; justify-content: center; }
+
 /* Settings window */
 .win { height: 100%; display: flex; flex-direction: column; gap: 18px; padding: 20px 24px 24px; }
 [data-os="mac"] .win { padding-top: 34px; }

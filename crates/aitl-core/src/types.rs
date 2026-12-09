@@ -220,6 +220,11 @@ pub enum Effect {
     /// Send `Message::Tick` at this time (ms). The shell keeps one timer: each
     /// `WakeAt` replaces the pending one. After every Tick the core asks again.
     WakeAt(u64),
+    /// A session just started needing you (`Blocked`) or finished (`Done`): the shell
+    /// may play that status's sound. Same moment a blink would start, whatever the
+    /// light mode; never for `Working`. A snapshot repeating a known state doesn't
+    /// alert; a first sighting (app start, Herdr reconnect) does, like a blink.
+    Alert(Status),
 }
 
 #[cfg(test)]

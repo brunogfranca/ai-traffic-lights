@@ -131,6 +131,28 @@ export function lightPreview(payload) {
   return { colour: "grey", label: "All quiet" };
 }
 
+// [value as the app stores it, name in the menu]; None first.
+const SOUNDS = [["None", "None"], ["Pulse", "Pulse"], ["Knock", "Knock"], ["Bell", "Bell"], ["Chime", "Chime"], ["Ping", "Ping"],
+  ["Blocked", "Blocked"], ["Ding", "Ding"], ["SoftChime", "Soft chime"]];
+const soundLabel = (v) => (SOUNDS.find(([x]) => x === v) ?? [v, v])[1];
+const PLAY = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"></path></svg>';
+const SPEAKER = (muted) => '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"></path>' +
+  (muted ? '<path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>'
+         : '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>') + '</svg>';
+
+/** The Sound menu (None first) with ▶, then mute, volume and %, under a status's light modes.
+ *  Never disabled for "no light": sound works without a Luxafor. None greys the rest out. */
+function soundRows(key, label, snd) {
+  const none = snd.sound === "None";
+  const dis = none ? " disabled" : "";
+  return `<div class="snd"><div class="sndrow"><span>Sound</span>` +
+    `<select data-field="sound.${key}.sound" aria-label="${label} sound">${SOUNDS.map(([v, l]) => `<option value="${v}"${v === snd.sound ? " selected" : ""}>${l}</option>`).join("")}</select>` +
+    `<button type="button" class="btn icon play" data-play="${key}" aria-label="Play ${esc(soundLabel(snd.sound))}"${dis}>${PLAY}</button></div>` +
+    `<div class="sndrow${none || snd.muted ? " off" : ""}">` +
+    `<button type="button" class="btn icon mute" data-field="sound.${key}.muted" aria-pressed="${snd.muted ? "true" : "false"}" aria-label="${snd.muted ? "Unmute" : "Mute"}"${dis}>${SPEAKER(snd.muted)}</button>` +
+    `<input data-field="sound.${key}.volume" type="range" min="0" max="100" value="${snd.volume}" style="--p:${snd.volume}%" aria-label="${label} volume"${dis}><b>${snd.volume}%</b></div></div>`;
+}
+
 export function renderLight(s, lightStatus, preview) {
   const connected = lightStatus === "Connected" || lightStatus === "AlsoControlledByLuxaforApp";
   const dis = connected ? "" : " disabled";
@@ -158,9 +180,10 @@ export function renderLight(s, lightStatus, preview) {
       `<polyline class="${c}" points="${wavePoints(s.light[key])}"></polyline></svg>` +
       `<div class="modes">${MODES.map(([v, l]) =>
         `<button type="button" class="mode" data-field="light.${key}" data-value="${v}" aria-pressed="${s.light[key] === v}"${dis}>${l}</button>`).join("")}</div>` +
+      (key === "working" ? "" : soundRows(key, label, s.sound[key])) +
       `</section>`).join("") +
     `</div>` +
-    `<p class="note">Blinks go from max brightness down to 15%, three times. These settings change only the light, not the tray.</p>`
+    `<p class="note">Blinks go from max brightness down to 15%, three times. Light modes change only the light, not the tray.</p>`
   );
 }
 

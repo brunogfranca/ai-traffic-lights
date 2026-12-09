@@ -24,6 +24,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-opener = "2"
+# Sound alerts: plays the bundled sounds (playback + WAV and MP3 decoding only).
+rodio = { version = "0.23", default-features = false, features = ["playback", "wav", "mp3"] }
 hidapi = "2"
 
 [target.'cfg(windows)'.dependencies]

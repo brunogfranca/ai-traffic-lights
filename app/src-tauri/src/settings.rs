@@ -39,6 +39,9 @@ pub struct Settings {
     /// missing, the app offers to put them back.
     #[serde(default)]
     pub hooks_wanted: Vec<String>,
+    /// Sound alerts (Settings → Light); off (`None`) by default.
+    #[serde(default)]
+    pub sound: crate::sound::SoundSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +69,7 @@ pub fn defaults_from(detected: &SourcesConfig) -> Settings {
         light: LightConfig::default(),
         wizard_done: false,
         hooks_wanted: Vec::new(),
+        sound: crate::sound::SoundSettings::default(),
     }
 }
 
@@ -181,6 +185,17 @@ mod tests {
         assert_eq!(s.light.max_pct, 60);
         assert_eq!(s.light.dimmed_pct, 15, "missing nested field takes the default");
         assert!(s.sources.herdr_app, "missing section takes the detected default");
+    }
+
+    #[test]
+    fn old_file_gets_sound_defaults() {
+        // A settings file written by v0.3.0 has no "sound": sounds stay off.
+        let p = dir("nosound").join("settings.json");
+        std::fs::write(&p, r#"{"version":1,"left_click":"DismissAll","wizard_done":true}"#).unwrap();
+        let (s, outcome) = load(&p, &detected());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(s.sound, crate::sound::SoundSettings::default());
+        assert_eq!(s.sound.done.sound, crate::sound::SoundName::None);
     }
 
     #[test]
