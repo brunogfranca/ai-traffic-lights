@@ -3,6 +3,7 @@
 ## Contents
 - How visual work goes
 - The Signal look
+- The logo
 - Platform materials
 - Screenshot checks
 
@@ -33,6 +34,22 @@ The chosen direction for all windows: dark, smoky glass, with the status light a
 - **Content stays readable** over a bright wallpaper because panels are about 85% solid; only the frame shows through. The owner asked for that.
 - **Light glow:** paint it on the whole window (for example `.pop:has(.hero.red)`), not inside one section, or it stops in a visible line.
 - **Focus rings** only after Tab: `[data-kbd] :focus-visible`, with the page setting `data-kbd` on Tab and clearing it on pointer down and on window blur.
+
+## The logo
+
+The mark is a lowercase "i" whose dot is the status lamp. The website (https://tallylight.dev, repo `brunogfranca/tally-light`) uses the same mark; its design canvas is https://claude.ai/artifact/NSJB7VRqR2idgQUHyowh3Q, page "A · On Air" (`Main.dc.html`). Change the mark in both places, or not at all.
+
+| Where | Glow | Code |
+|---|---|---|
+| Popover, wizard, Settings | strong (lamp glows and tints the top of the stem) | `app/ui/logo.js`, `logo(colour, extraClass)` |
+| Website header, hero, wordmark | strong | the site's `app/components/marks.tsx` |
+| Tray and menu bar | medium (`HALO_CENTRE` 0.6, `HALO_HALF` 0.21, `HALO_R` 14) | `app/src-tauri/src/tray_art.rs`, `i_rgba(colour, ink, size, inset)` |
+
+- **Off or grey:** the plain "i", no lamp glow. On macOS the off icon is a template image (`set_icon_templated`), so the menu bar tints it; lit icons are full colour.
+- **Ink follows the menu bar, not the app theme:** on macOS read the status item button's `effectiveAppearance`; on Windows the `SystemUsesLightTheme` registry value. `Ink::White` on dark bars, `Ink::Black` on light ones.
+- **Tray sizes:** 44 px with inset 2/22 on macOS (drawn at 22 pt), 32 px on Windows. The frame is tight (`FRAME` (1, 1, 62)) so the "i" fills the slot; the owner found it too small before.
+- **App icons** are generated from `icons/source.png`. Regenerate them all from it; don't hand-edit one size.
+- **Owner's calls:** strong glow on pages, medium in the tray, plain "i" when off, and the earlier "i" (not the later redraw) for the website. Don't revisit these without asking.
 
 ## Platform materials
 
