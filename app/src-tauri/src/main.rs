@@ -71,7 +71,9 @@ impl controller::Targets for AppTargets {
         }
     }
     fn sound(&mut self, s: sound::SoundSettings) {
-        let _ = s;
+        if let Ok(mut cur) = self.app.state::<SoundState>().settings.lock() {
+            *cur = s;
+        }
     }
     fn auto_update(&mut self, on: bool) {
         self.app.state::<updates::Updates>().auto.store(on, std::sync::atomic::Ordering::SeqCst);
@@ -221,6 +223,8 @@ struct AppSinks {
     light: Sender<LightCommand>,
     tray: tray::TraySink,
     app: AppHandle,
+    sound: Sender<sound::Request>,
+    sound_settings: Arc<Mutex<sound::SoundSettings>>,
 }
 
 impl Sinks for AppSinks {
@@ -232,6 +236,26 @@ impl Sinks for AppSinks {
     }
     fn popover(&mut self, view: &TrayView) {
         popover::show_view(&self.app, view);
+    }
+    fn alert(&mut self, status: aitl_core::Status) {
+        let settings = self.sound_settings.lock().map(|s| *s).unwrap_or_default();
+        if let Some((name, gain)) = sound::to_play(&settings, status) {
+            let _ = self.sound.send(sound::Request { sound: name, gain, interrupt: false });
+        }
+    }
+}
+
+/// The sound player's queue and the live sound settings (shared with the engine's alerts).
+struct SoundState {
+    tx: Mutex<Sender<sound::Request>>,
+    settings: Arc<Mutex<sound::SoundSettings>>,
+}
+
+/// Settings → ▶: plays `sound` at `volume` percent now, interrupting any sound (even if muted).
+#[tauri::command]
+fn preview_sound(state: tauri::State<'_, SoundState>, sound: sound::SoundName, volume: u8) {
+    if let Ok(tx) = state.tx.lock() {
+        let _ = tx.send(sound::Request { sound, gain: f32::from(volume.min(100)) / 100.0, interrupt: true });
     }
 }
 
@@ -286,7 +310,8 @@ fn main() {
             updates::update_status,
             updates::check_updates,
             updates::install_update,
-            updates::open_release_notes
+            updates::open_release_notes,
+            preview_sound
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -369,6 +394,8 @@ fn main() {
                 });
             }
             app.manage(updates::Updates::new(current.auto_update));
+            // Sound alerts: the player thread, seeded with the saved settings.
+            app.manage(SoundState { tx: Mutex::new(sound::spawn_player()), settings: Arc::new(Mutex::new(current.sound)) });
             let mut ctl = controller::Controller::new(current, AppTargets { tx: tx.clone(), app: handle.clone(), left }, path);
             ctl.sync_platform();
             app.manage(Mutex::new(ctl));
@@ -388,7 +415,14 @@ fn main() {
             });
 
             app.manage(ShutdownLight(Mutex::new(light_tx.clone())));
-            let sinks = AppSinks { light: light_tx, tray: tray::TraySink { icon, state: tray::TrayState::default() }, app: handle };
+            let sound_state = app.state::<SoundState>();
+            let sinks = AppSinks {
+                light: light_tx,
+                tray: tray::TraySink { icon, state: tray::TrayState::default() },
+                app: handle,
+                sound: sound_state.tx.lock().map(|t| t.clone()).expect("sound queue"),
+                sound_settings: sound_state.settings.clone(),
+            };
             std::thread::spawn(move || run_engine(config, rx, sinks, now_ms));
             Ok(())
         })
