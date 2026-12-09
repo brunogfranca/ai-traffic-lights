@@ -1,22 +1,17 @@
 // The Blob-backed store used by the stage and publish CLIs (needs BLOB_READ_WRITE_TOKEN).
 // Shape: { put(path, data, { overwrite }), exists(path), readJson(path) } — tests use an in-memory one.
-import { BlobNotFoundError, head, put } from "@vercel/blob";
+// Reads go to origin storage (useCache: false): the index is read, changed and written back
+// within seconds, and a CDN copy up to a minute old would drop versions.
+import * as sdk from "@vercel/blob";
 
 /** Small files that change in place (the index) are cached for a minute, not the default month. */
 const SHORT_CACHE = new Set(["releases/index.json"]);
 
-export function blobStore() {
-  const lookup = async (path) => {
-    try {
-      return await head(path);
-    } catch (e) {
-      if (e instanceof BlobNotFoundError) return null;
-      throw e;
-    }
-  };
+export function blobStore(blob = sdk) {
+  const read = (path) => blob.get(path, { access: "public", useCache: false });
   return {
     async put(path, data, { overwrite }) {
-      await put(path, data, {
+      await blob.put(path, data, {
         access: "public",
         addRandomSuffix: false,
         allowOverwrite: overwrite,
@@ -24,14 +19,18 @@ export function blobStore() {
       });
     },
     async exists(path) {
-      return (await lookup(path)) !== null;
+      try {
+        await blob.head(path);
+        return true;
+      } catch (e) {
+        if (e instanceof blob.BlobNotFoundError) return false;
+        throw e;
+      }
     },
     async readJson(path) {
-      const blob = await lookup(path);
-      if (!blob) return null;
-      const res = await fetch(blob.url, { cache: "no-store" });
-      if (!res.ok) throw new Error(`reading ${path}: HTTP ${res.status}`);
-      return res.json();
+      const result = await read(path);
+      if (!result?.stream) return null;
+      return JSON.parse(await new Response(result.stream).text());
     },
   };
 }

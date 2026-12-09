@@ -35,14 +35,21 @@ jobs:
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: node publish.mjs "$VERSION" "../../release-notes/$VERSION.md" "$RUNNER_TEMP/latest.json"
+      - name: Refresh tallylight.dev and wait until it serves this version
+        env:
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" https://tallylight.dev/api/revalidate
+          for i in $(seq 1 24); do
+            served=$(curl -fsS -A tally-light-release https://tallylight.dev/updates/darwin/aarch64/0.0.0 | jq -r .version || true)
+            [ "$served" = "$VERSION" ] && { echo "tallylight.dev serves $VERSION"; exit 0; }
+            echo "still serving '$served', retrying"; sleep 5
+          done
+          echo "tallylight.dev doesn't serve $VERSION after 2 minutes; not creating the GitHub release"; exit 1
+      # Last: its latest.json sends copies still on v0.2.0 to tallylight.dev, which now serves this version.
       - name: Create the GitHub release (changelog, and latest.json for copies still on v0.2.0)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "v$VERSION" --title "Tally Light v$VERSION" \
             --notes-file "release-notes/$VERSION.md" --latest "$RUNNER_TEMP/latest.json"
-      - name: Refresh tallylight.dev
-        env:
-          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
-        run: |
-          curl -fsS -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" https://tallylight.dev/api/revalidate

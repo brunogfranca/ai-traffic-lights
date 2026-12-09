@@ -49,18 +49,9 @@ jobs:
           projectPath: app
           args: ${{ matrix.args }}
       - name: Collect the installers, update packages and signatures
-        shell: bash
         env:
           PATHS: ${{ steps.tauri.outputs.artifactPaths }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          echo "$PATHS" | jq -r '.[]' | while read -r f; do
-            case "$f" in
-              *.dmg|*-setup.exe|*-setup.exe.sig|*.app.tar.gz|*.app.tar.gz.sig) cp "$f" dist/ ;;
-            esac
-          done
-          ls -la dist
+        run: node scripts/release/collect.mjs dist
       - uses: actions/upload-artifact@v4
         with:
           name: bundle-${{ matrix.os }}
