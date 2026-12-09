@@ -121,6 +121,7 @@ fn print_effects(effects: Vec<Effect>, wake: &mut Option<u64>) {
         match e {
             Effect::Light(l) => println!("LIGHT {}", l.map(|c| format!("{c:?}")).unwrap_or_else(|| "off".into())),
             Effect::WakeAt(t) => *wake = Some(t),
+            Effect::Alert(s) => println!("ALERT {s:?}"),
             Effect::Tray(v) => {
                 let h = match &v.headline {
                     Headline::NeedsYou { name } => format!("Needs you: {name}"),

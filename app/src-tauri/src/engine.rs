@@ -13,6 +13,8 @@ pub trait Sinks: Send {
     fn light(&mut self, rgb: Option<[u8; 3]>);
     fn tray(&mut self, view: &TrayView);
     fn popover(&mut self, view: &TrayView);
+    /// A session started needing you or finished: play its sound, if one is set.
+    fn alert(&mut self, _status: aitl_core::Status) {}
 }
 
 pub enum Input {
@@ -44,6 +46,7 @@ impl<S: Sinks> Engine<S> {
             match effect {
                 Effect::Light(rgb) => self.sinks.light(rgb),
                 Effect::WakeAt(t) => self.wake = Some(t),
+                Effect::Alert(status) => self.sinks.alert(status),
                 Effect::Tray(view) => {
                     self.sinks.tray(&view);
                     self.queue_popover(view, now);
