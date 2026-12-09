@@ -6,6 +6,7 @@ const base = () => ({
   version: 1, left_click: "ShowSessions", start_at_login: true, auto_update: true, wizard_done: true,
   sources: { herdr_app: true, herdr_app_machines: "All", herdr_cli: false, wsl_distros: ["Ubuntu"] },
   light: { max_pct: 100, dimmed_pct: 15, blocked: "BlinkThenDim", done: "BlinkThenDim", working: "Dim" },
+  sound: { blocked: { sound: "Pulse", volume: 80, muted: false }, done: { sound: "None", volume: 70, muted: false } },
 });
 const grey = lightPreview(null);
 
@@ -85,7 +86,8 @@ const tests = {
     assert.match(html, /data-field="light\.max_pct" type="range" min="20" max="100" value="60"/);
     assert.match(html, /Blinks go from max brightness down to 15%, three times\./);
     assert.match(html, /showing Done/);
-    assert.ok(!html.includes(" disabled"));
+    const light = html.replace(/<div class="snd">.*?<\/b><\/div><\/div>/gs, ""); // sound rows have their own rules
+    assert.ok(!light.includes(" disabled"), "light controls are enabled with a light");
   },
   light_also_controlled_warns() {
     const html = renderLight(base(), "AlsoControlledByLuxaforApp", grey);
@@ -128,6 +130,33 @@ const tests = {
   sources_with_rows_has_no_loading_state() {
     const html = renderSources(base(), [{ id: "native", label: "Windows", status: "Installed" }], []);
     assert.ok(!html.includes("aria-busy"));
+  },
+  sound_rows_only_for_needs_you_and_done() {
+    const html = renderLight(base(), "Connected", lightPreview(null));
+    assert.match(html, /data-field="sound\.blocked\.sound"/);
+    assert.match(html, /data-field="sound\.done\.sound"/);
+    assert.ok(!html.includes("sound.working"), "no sound for working");
+    assert.match(html, /data-field="sound\.blocked\.volume" type="range" min="0" max="100" value="80"/);
+  },
+  none_is_first_and_disables_the_row() {
+    const html = renderLight(base(), "Connected", lightPreview(null));
+    assert.match(html, /<select data-field="sound\.done\.sound"><option value="None" selected>None<\/option><option value="Pulse">Pulse<\/option>/);
+    const done = html.slice(html.indexOf('data-field="sound.done.sound"'));
+    assert.match(done, /class="btn icon play" data-play="done" aria-label="Play None" disabled/);
+    assert.match(done, /class="btn icon mute" data-field="sound\.done\.muted" aria-pressed="false" aria-label="Mute" disabled/);
+    const blocked = html.slice(html.indexOf('data-field="sound.blocked.sound"'), html.indexOf('data-field="light.done"'));
+    assert.ok(!blocked.includes(" disabled"), "a chosen sound leaves its row enabled");
+  },
+  mute_reflects_and_dims() {
+    const s = base(); s.sound.blocked.muted = true;
+    const html = renderLight(s, "Connected", lightPreview(null));
+    assert.match(html, /class="btn icon mute" data-field="sound\.blocked\.muted" aria-pressed="true" aria-label="Unmute"/);
+    assert.match(html, /<div class="sndrow off">/);
+  },
+  sound_controls_work_without_a_light() {
+    const html = renderLight(base(), "NotConnected", lightPreview(null));
+    const blocked = html.slice(html.indexOf('data-field="sound.blocked.sound"'), html.indexOf('data-field="light.done"'));
+    assert.ok(!blocked.includes(" disabled"), "sound doesn't need the Luxafor");
   },
   escapes_distro_names() {
     const html = renderSources(base(), [{ id: "wsl:<b>x", label: "WSL: <b>x", status: "NotInstalled" }], [{ name: "<b>x", running: true }]);

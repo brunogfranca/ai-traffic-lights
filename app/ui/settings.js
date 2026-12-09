@@ -53,13 +53,16 @@ pane.addEventListener("change", async (e) => {
   const field = e.target.dataset.field;
   if (!field || e.target.tagName === "BUTTON") return;
   await save(field, e.target.value);
+  if (e.target.tagName === "SELECT" && field.startsWith("sound.")) draw(); // None greys the row
 });
 
 pane.addEventListener("input", (e) => {
   if (e.target.type !== "range") return;
   const { min, max, value } = e.target;
   e.target.style.setProperty("--p", `${Math.round(((value - min) / (max - min)) * 100)}%`);
-  e.target.previousElementSibling.querySelector("b").textContent = `${value}%`;
+  // Light sliders show their % above; a sound volume shows it to the right.
+  const label = e.target.closest(".sndrow") ? e.target.nextElementSibling : e.target.previousElementSibling.querySelector("b");
+  label.textContent = `${value}%`;
 });
 
 pane.addEventListener("click", async (e) => {
@@ -70,6 +73,12 @@ pane.addEventListener("click", async (e) => {
     b.setAttribute("aria-checked", on);
     await save(b.dataset.field, on);
     if (current === "sources") draw(); // rows depend on the selected distros
+  } else if (b.classList.contains("mute")) {
+    await save(b.dataset.field, b.getAttribute("aria-pressed") !== "true");
+    draw();
+  } else if (b.dataset.play) {
+    const cue = settings.sound[b.dataset.play];
+    invoke("preview_sound", { sound: cue.sound, volume: cue.volume });
   } else if (b.classList.contains("mode")) {
     await save(b.dataset.field, b.dataset.value);
     draw();
