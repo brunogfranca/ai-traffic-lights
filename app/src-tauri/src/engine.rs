@@ -85,9 +85,15 @@ impl<S: Sinks> Engine<S> {
     }
 }
 
+/// The longest single wait while a wake-up is pending (see `wait_for`).
+pub const MAX_WAIT: Duration = Duration::from_secs(30);
+
 /// How long to wait for input: `None` = until input arrives; zero if the deadline has passed.
+/// Capped at `MAX_WAIT`: on macOS the timeout's clock stops while the Mac sleeps, so a long
+/// wait could fire long after its wall-clock deadline. Capped, the loop re-checks the wall
+/// clock at least every 30 s and serves whatever became due (cheap: no I/O, no redraw).
 pub fn wait_for(deadline: Option<u64>, now: u64) -> Option<Duration> {
-    deadline.map(|d| Duration::from_millis(d.saturating_sub(now)))
+    deadline.map(|d| Duration::from_millis(d.saturating_sub(now)).min(MAX_WAIT))
 }
 
 /// The engine loop: runs until `Input::Quit` or the channel closes.
@@ -140,6 +146,17 @@ mod tests {
         assert_eq!(e.sinks.lights.last(), Some(&Some([38, 27, 0])));
         assert_eq!(e.sinks.trays.last().unwrap().rows.len(), 1);
         assert_eq!(e.sinks.popovers.len(), 1);
+    }
+
+    #[test]
+    fn long_waits_are_capped_so_sleep_cannot_delay_a_wake() {
+        // macOS doesn't count sleep in recv_timeout's clock, so a 10-minute wait across
+        // a 2-hour sleep would fire 10 awake-minutes later; capped, the engine re-checks
+        // the wall clock at least every 30 s.
+        assert_eq!(wait_for(Some(600_000), 0), Some(MAX_WAIT));
+        assert_eq!(MAX_WAIT, Duration::from_secs(30));
+        assert_eq!(wait_for(Some(5_000), 0), Some(Duration::from_secs(5)), "short waits are unchanged");
+        assert_eq!(wait_for(None, 0), None, "nothing pending: wait for input only");
     }
 
     #[test]
