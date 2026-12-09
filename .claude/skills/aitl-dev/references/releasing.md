@@ -42,7 +42,8 @@ The updater only sees the newest **published** release.
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | A "Developer ID Application" `.p12`, base64-encoded, and its export password. |
 | `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID` | For example `Developer ID Application: <Name> (<TEAMID>)` and the 10-character Team ID. |
 | `APPLE_ID`, `APPLE_PASSWORD` | Apple ID email and an app-specific password (appleid.apple.com). |
-| `VERCEL_TOKEN` | A Vercel access token (vercel.com/account/tokens, scope: the `brunogomesfrancas-projects` team). `scripts/release/vercel-env.sh` uses it to pull the tallylight.dev project's `BLOB_READ_WRITE_TOKEN` (added to the project by the Blob store's connection) and `REVALIDATE_SECRET`, masked, for the release jobs. |
+| `BLOB_READ_WRITE_TOKEN` | The tallylight.dev Blob store's read-write token (the `BLOB_READ_WRITE_TOKEN` variable in the Vercel project, added by the store's connection). Stages and publishes releases. Only reaches this one store. If it's rotated in Vercel, update this copy. |
+| `REVALIDATE_SECRET` | The same value as the Vercel project's `REVALIDATE_SECRET`. Lets Publish refresh tallylight.dev at once. |
 
 Set them with `gh secret set NAME -R brunogfranca/ai-traffic-lights`. It prompts for the value, so it never lands in shell history or a chat. Never paste secret values into a conversation.
 

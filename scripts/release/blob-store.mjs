@@ -1,4 +1,4 @@
-// The Blob-backed store used by the stage and publish CLIs (needs BLOB_READ_WRITE_TOKEN; CI pulls it from Vercel, see vercel-env.sh).
+// The Blob-backed store used by the stage and publish CLIs (needs BLOB_READ_WRITE_TOKEN; a GitHub Actions secret in CI).
 // Shape: { put(path, data, { overwrite }), exists(path), readJson(path) } — tests use an in-memory one.
 // Reads go to origin storage (useCache: false): the index is read, changed and written back
 // within seconds, and a CDN copy up to a minute old would drop versions.
