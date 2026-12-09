@@ -139,15 +139,15 @@ const SPEAKER = (muted) => '<svg width="16" height="16" viewBox="0 0 24 24" aria
 
 /** The Sound menu (None first) with ▶, then mute, volume and %, under a status's light modes.
  *  Never disabled for "no light": sound works without a Luxafor. None greys the rest out. */
-function soundRows(key, snd) {
+function soundRows(key, label, snd) {
   const none = snd.sound === "None";
   const dis = none ? " disabled" : "";
   return `<div class="snd"><div class="sndrow"><span>Sound</span>` +
-    `<select data-field="sound.${key}.sound">${SOUNDS.map((x) => `<option value="${x}"${x === snd.sound ? " selected" : ""}>${x}</option>`).join("")}</select>` +
+    `<select data-field="sound.${key}.sound" aria-label="${label} sound">${SOUNDS.map((x) => `<option value="${x}"${x === snd.sound ? " selected" : ""}>${x}</option>`).join("")}</select>` +
     `<button type="button" class="btn icon play" data-play="${key}" aria-label="Play ${esc(snd.sound)}"${dis}>${PLAY}</button></div>` +
     `<div class="sndrow${none || snd.muted ? " off" : ""}">` +
     `<button type="button" class="btn icon mute" data-field="sound.${key}.muted" aria-pressed="${snd.muted ? "true" : "false"}" aria-label="${snd.muted ? "Unmute" : "Mute"}"${dis}>${SPEAKER(snd.muted)}</button>` +
-    `<input data-field="sound.${key}.volume" type="range" min="0" max="100" value="${snd.volume}" style="--p:${snd.volume}%"${dis}><b>${snd.volume}%</b></div></div>`;
+    `<input data-field="sound.${key}.volume" type="range" min="0" max="100" value="${snd.volume}" style="--p:${snd.volume}%" aria-label="${label} volume"${dis}><b>${snd.volume}%</b></div></div>`;
 }
 
 export function renderLight(s, lightStatus, preview) {
@@ -177,10 +177,10 @@ export function renderLight(s, lightStatus, preview) {
       `<polyline class="${c}" points="${wavePoints(s.light[key])}"></polyline></svg>` +
       `<div class="modes">${MODES.map(([v, l]) =>
         `<button type="button" class="mode" data-field="light.${key}" data-value="${v}" aria-pressed="${s.light[key] === v}"${dis}>${l}</button>`).join("")}</div>` +
-      (key === "working" ? "" : soundRows(key, s.sound[key])) +
+      (key === "working" ? "" : soundRows(key, label, s.sound[key])) +
       `</section>`).join("") +
     `</div>` +
-    `<p class="note">Blinks go from max brightness down to 15%, three times. These settings change only the light, not the tray.</p>`
+    `<p class="note">Blinks go from max brightness down to 15%, three times. Light modes change only the light, not the tray.</p>`
   );
 }
 

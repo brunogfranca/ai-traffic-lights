@@ -107,7 +107,7 @@ for (const tab of document.querySelectorAll(".tabs button")) {
 
 // The Light pane follows what the light shows and whether it's plugged in (not mid-drag).
 setInterval(async () => {
-  if (current !== "light" || document.hidden || !document.hasFocus() || document.activeElement?.type === "range") return;
+  if (current !== "light" || document.hidden || !document.hasFocus() || document.activeElement?.type === "range" || document.activeElement?.tagName === "SELECT") return; // not mid-drag or with a menu open
   const key = lightKey(lightPreview(await invoke("current_view")), await invoke("light_status"));
   if (key !== shownLight) draw();
 }, 2000);

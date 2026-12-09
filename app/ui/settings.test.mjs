@@ -140,12 +140,17 @@ const tests = {
   },
   none_is_first_and_disables_the_row() {
     const html = renderLight(base(), "Connected", lightPreview(null));
-    assert.match(html, /<select data-field="sound\.done\.sound"><option value="None" selected>None<\/option><option value="Pulse">Pulse<\/option>/);
+    assert.match(html, /<select data-field="sound\.done\.sound"[^>]*><option value="None" selected>None<\/option><option value="Pulse">Pulse<\/option>/);
     const done = html.slice(html.indexOf('data-field="sound.done.sound"'));
     assert.match(done, /class="btn icon play" data-play="done" aria-label="Play None" disabled/);
     assert.match(done, /class="btn icon mute" data-field="sound\.done\.muted" aria-pressed="false" aria-label="Mute" disabled/);
     const blocked = html.slice(html.indexOf('data-field="sound.blocked.sound"'), html.indexOf('data-field="light.done"'));
     assert.ok(!blocked.includes(" disabled"), "a chosen sound leaves its row enabled");
+  },
+  sound_controls_have_names() {
+    const html = renderLight(base(), "Connected", lightPreview(null));
+    assert.match(html, /<select data-field="sound\.blocked\.sound" aria-label="Needs you sound">/);
+    assert.match(html, /data-field="sound\.done\.volume" type="range"[^>]*aria-label="Done volume"/);
   },
   mute_reflects_and_dims() {
     const s = base(); s.sound.blocked.muted = true;
