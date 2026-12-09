@@ -50,3 +50,8 @@ test("a conditional put that loses the race is reported as a conflict", async ()
   assert.equal(calls[0].ifMatch, '"e1"');
   assert.equal(calls[0].allowOverwrite, undefined, "ifMatch and allowOverwrite are never combined");
 });
+
+test("readJsonVersioned turns get()'s weak etag into the strong one put({ ifMatch }) compares", async () => {
+  const store = blobStore({ get: async () => ({ statusCode: 200, stream: streamOf("{}"), blob: { etag: 'W/"b1e724ed"' } }) });
+  assert.equal((await store.readJsonVersioned("releases/index.json")).etag, '"b1e724ed"');
+});

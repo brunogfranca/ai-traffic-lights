@@ -41,7 +41,8 @@ export function blobStore(blob = sdk) {
     async readJsonVersioned(path) {
       const result = await read(path);
       if (!result?.stream) return null;
-      return { data: JSON.parse(await new Response(result.stream).text()), etag: result.blob.etag };
+      // get() reports a weak etag (W/"…"); the conditional put compares the strong form.
+      return { data: JSON.parse(await new Response(result.stream).text()), etag: result.blob.etag.replace(/^W\//, "") };
     },
   };
 }
