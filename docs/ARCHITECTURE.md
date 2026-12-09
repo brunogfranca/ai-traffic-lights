@@ -22,6 +22,7 @@ The workspace's `default-members` leave out `app/src-tauri` because it needs GTK
 hooks / Herdr / Herdr app ──► aitl-sources hub ──► Message ──► engine thread (owns Core)
                                                                 │  Core::update(msg, now_ms) -> Vec<Effect>
                                                                 ├─► light thread (Luxafor over hidapi)
+                                                                ├─► sound thread (rodio; Effect::Alert → chosen sound)
                                                                 ├─► tray icon
                                                                 └─► popover (emit "view")
 Settings / wizard pages ──► Tauri commands ──► Controller ──► Targets (core config, hub, autostart, updates)
@@ -45,6 +46,8 @@ Settings / wizard pages ──► Tauri commands ──► Controller ──► 
 | Pages never overwrite `hooks_wanted`; the app tracks it on every hook install/remove | `main.rs` (`set_settings`, `hook_action`) | `wanted_follows_install_and_remove`, `needs_attention_when_a_wanted_hook_was_removed` |
 | Once a Herdr session has sent its snapshot, any end is `Lost` (so "disconnected" follows) | `aitl-sources/src/herdr/session.rs` | `herdr_gone_right_after_the_snapshot_is_a_lost_session` |
 | Updates install only when all is quiet, and only with automatic updates still on; one check or install at a time | `updates.rs` | `may_restart_only_when_all_quiet`, `quiet_install_respects_the_setting`, `a_ready_or_busy_update_is_not_checked_again` |
+| A sound alerts exactly when a blink would start (entering Needs you or Done), whatever the light mode; never for Working, never on resync | `aitl-core` (`announce` → `Effect::Alert`) | `crates/aitl-core/tests/alerts.rs` |
+| One sound at a time: alerts are dropped while one plays, a preview interrupts; no audio device never crashes the app | `app/src-tauri/src/sound.rs` (`run`) | `busy_player_drops_alerts_but_preview_interrupts`, `player_survives_without_output` |
 | macOS window/panel work runs on the main thread | `main.rs` (single-instance callback), `popover.rs` | none (CI compiles macOS; check on a Mac) |
 | Every OS- or user-sourced string in a page is escaped | `view.js`, `settings-view.js`, `wizard-steps.js` (`esc`) | `escapes_*` tests in `app/ui/*.test.mjs` |
 
@@ -72,3 +75,7 @@ Settings / wizard pages ──► Tauri commands ──► Controller ──► 
 ## Fixed identifiers
 
 Short name `aitl` and bundle id `io.github.brunogfranca.aitl`. They appear in hook markers, socket and pipe names, config dirs, the autostart entry and the updater identity. Changing them breaks updates and orphans hooks; the display name can change freely.
+
+## Sounds
+
+The alert sounds (Pulse, Knock, Bell, Chime, Ping) are synthesised by `scripts/make-sounds.py` into `app/src-tauri/sounds/*.wav` and bundled with `include_bytes!`. Change a recipe there and re-run it. `cargo run -p aitl-app --example sound_check` plays them all through the default device. Settings live under `sound` (per alert: sound, volume, muted) and default to `None`.
