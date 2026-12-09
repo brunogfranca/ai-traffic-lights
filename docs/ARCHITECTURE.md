@@ -1,6 +1,6 @@
 # Architecture
 
-AI Traffic Lights watches AI coding agent sessions (Claude Code via hooks, Herdr via its sockets) and shows the most urgent state in the tray, in a popover and on a Luxafor light. Design history: `docs/superpowers/specs/` (start with `2026-12-06-cross-platform-app-design.md`).
+Tally Light (formerly AI Traffic Lights) watches AI coding agent sessions (Claude Code via hooks, Herdr via its sockets) and shows the most urgent state in the tray, in a popover and on a Luxafor light. Design history: `docs/superpowers/specs/` (start with `2026-12-06-cross-platform-app-design.md`).
 
 ## Layout
 

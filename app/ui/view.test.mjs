@@ -12,7 +12,8 @@ const tests = {
     const html = render(payload({ NeedsYou: { name: "ibe-back" } }, [row("ibe-back", "Blocked", 0)]), 4 * MIN);
     assert.match(html, /1 session needs you/);
     assert.match(html, /ibe-back is waiting for permission/);
-    assert.match(html, /class="orb red"/);
+    assert.match(html, /<span class="logo red"><svg/);
+    assert.ok(!html.includes("orb"), "the i replaces the orb");
   },
   lists_other_sessions_with_elapsed() {
     const rows = [row("ibe-back", "Blocked", 0), row("kindred", "Done", 10 * MIN - 5_000), row("ajenda", "Working", -2 * MIN)];
@@ -38,7 +39,8 @@ const tests = {
     assert.match(html, /All quiet/);
     assert.match(html, /No active sessions/);
     assert.ok(!html.includes('class="list"'), "no empty session panel");
-    assert.match(html, /class="orb grey"/);
+    assert.match(html, /<span class="logo off"><svg/);
+    assert.ok(!html.includes("<radialGradient"), "all quiet: plain i, no glow");
   },
   shows_light_status() {
     assert.match(render(payload("AllQuiet", [], "Connected"), 0), /<span class="lchip on" role="status" title="Luxafor connected" aria-label="Luxafor connected"><i><\/i>Luxafor<\/span>/);

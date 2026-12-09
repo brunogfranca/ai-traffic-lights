@@ -2,6 +2,8 @@
 // Every control carries data-field="<path>"; applyChange() turns a control
 // change into a new settings object, which settings.js saves at once.
 
+import { logo } from "./logo.js";
+
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -35,14 +37,14 @@ function updateRow(u) {
 
 export function renderGeneral(s, version, update) {
   return (
-    `<section class="hero"><div class="appicon"><span class="orb green sm"></span></div>` +
-    `<div class="grow"><h2>AI Traffic Lights</h2><small>Version ${esc(version)}</small></div></section>` +
+    `<section class="hero"><div class="appicon">${logo("red")}</div>` +
+    `<div class="grow"><h2>Tally Light</h2><small>Version ${esc(version)}</small></div></section>` +
     `<div class="cols">` +
     card("Behaviour",
       row("Clicking the icon",
         `<select data-field="left_click">${opt("ShowSessions", "Show sessions", s.left_click)}${opt("DismissAll", "Dismiss all", s.left_click)}</select>`,
         "Right-click always opens the menu") +
-      row("Start at login", sw("start_at_login", s.start_at_login), "Opens AI Traffic Lights when you sign in")) +
+      row("Start at login", sw("start_at_login", s.start_at_login), "Opens Tally Light when you sign in")) +
     card("Updates",
       updateRow(update) +
       row("Install updates automatically", sw("auto_update", s.auto_update), "Installs when no session needs you") +

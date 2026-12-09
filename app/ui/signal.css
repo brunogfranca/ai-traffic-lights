@@ -49,13 +49,15 @@ small { display: block; font-size: 12.5px; line-height: 1.45; color: var(--mute)
 
 /* Lights */
 .orb { flex: none; display: inline-block; width: 92px; height: 92px; border-radius: 50%; }
-.orb.sm { width: 26px; height: 26px; } .orb.lg { width: 84px; height: 84px; } .orb.xl { width: 96px; height: 96px; }
+.orb.lg { width: 84px; height: 84px; }
 .orb.red { background: radial-gradient(circle at 38% 34%, #ffc2bd, #ff453a 50%, #a3150d); box-shadow: 0 0 40px 10px rgba(255,69,58,.45); }
 .orb.green { background: radial-gradient(circle at 38% 34%, #b6ffc8, #30d158 46%, #0f8a35); box-shadow: 0 0 40px 10px rgba(48,209,88,.45); }
 .orb.amber { background: radial-gradient(circle at 38% 34%, #ffe1a8, #ffb340 48%, #b36b00); box-shadow: 0 0 40px 10px rgba(255,179,64,.45); }
 .orb.grey { background: radial-gradient(circle at 38% 34%, #9ca3af, #4b5563 55%, #1f2937); }
-.orb.off { width: 40px; height: 40px; background: rgba(255,255,255,.07); }
-.orb.sm.green { box-shadow: 0 0 18px 4px rgba(48,209,88,.45); }
+/* The logo (logo.js): an i whose dot is the lamp. Its glow spills past the box. */
+.logo { flex: none; display: inline-block; width: 40px; height: 40px; }
+.logo svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.logo.hero-logo { width: 96px; height: 96px; }
 .appicon { flex: none; width: 64px; height: 64px; border-radius: 18px; background: #0c0d10; border: 1px solid rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center; }
 .sd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
 h3 .sd { width: 12px; height: 12px; margin: 0; }
@@ -127,8 +129,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .count { margin-left: auto; font-size: 12px; color: #b0b8c4; }
 .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
 .center .lede { max-width: 440px; margin: 0; }
-.lamps { display: flex; align-items: center; gap: 18px; padding: 14px 20px; border-radius: 999px; background: var(--panel); border: 1px solid var(--edge); }
-.lamps .orb.red { width: 40px; height: 40px; box-shadow: 0 0 26px 6px rgba(255,69,58,.5); }
 .side { flex: 1; display: flex; align-items: center; gap: 30px; }
 .orbwrap { flex: none; width: 150px; height: 150px; border-radius: 50%; background: var(--panel); border: 1px solid var(--edge); display: flex; align-items: center; justify-content: center; }
 .inline { display: flex; align-items: center; gap: 12px; margin: 16px 0 12px; }

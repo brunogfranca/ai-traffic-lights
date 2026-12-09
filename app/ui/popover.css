@@ -10,20 +10,18 @@ body { font: 13px/1.4 -apple-system, "SF Pro Text", "Segoe UI Variable Text", "S
 [data-os="mac"] .pop { border-radius: 18px; }
 [data-os="win"] .pop { border-radius: 8px; background-color: rgba(12,13,18,.38); }
 [data-os="win10"] .pop { border-radius: 8px; background-color: #0c0d10; }
-/* The light's glow is painted on the whole popover, centred on the orb, so it fades
+/* The light's glow is painted on the whole popover, centred on the i's lamp, so it fades
    across the list and the footer instead of stopping at the headline's edge. */
-.pop:has(.hero.red) { background-image: radial-gradient(circle at 35px 35px, rgba(255,69,58,.24), rgba(255,69,58,.08) 120px, transparent 220px); }
-.pop:has(.hero.green) { background-image: radial-gradient(circle at 35px 35px, rgba(48,209,88,.22), rgba(48,209,88,.07) 120px, transparent 220px); }
-.pop:has(.hero.amber) { background-image: radial-gradient(circle at 35px 35px, rgba(255,179,64,.22), rgba(255,179,64,.07) 120px, transparent 220px); }
+.pop:has(.hero.red) { background-image: radial-gradient(circle at 35px 26px, rgba(255,69,58,.24), rgba(255,69,58,.08) 120px, transparent 220px); }
+.pop:has(.hero.green) { background-image: radial-gradient(circle at 35px 26px, rgba(48,209,88,.22), rgba(48,209,88,.07) 120px, transparent 220px); }
+.pop:has(.hero.amber) { background-image: radial-gradient(circle at 35px 26px, rgba(255,179,64,.22), rgba(255,179,64,.07) 120px, transparent 220px); }
 
 .hero { display: flex; gap: 14px; align-items: center; padding: 16px 16px 14px; }
 .hero h1 { margin: 0; font: 600 17px/1.2 "Space Grotesk", system-ui, sans-serif; letter-spacing: -.01em; }
 .hero small { display: block; color: var(--mute); font-size: 12.5px; margin-top: 2px; }
-.orb { flex: none; width: 38px; height: 38px; border-radius: 50%; }
-.orb.red { background: radial-gradient(circle at 38% 34%, #ffc2bd, #ff453a 50%, #a3150d); box-shadow: 0 0 19px 4px rgba(255,69,58,.45); }
-.orb.green { background: radial-gradient(circle at 38% 34%, #b6ffc8, #30d158 46%, #0f8a35); box-shadow: 0 0 19px 4px rgba(48,209,88,.45); }
-.orb.amber { background: radial-gradient(circle at 38% 34%, #ffe1a8, #ffb340 48%, #b36b00); box-shadow: 0 0 19px 4px rgba(255,179,64,.45); }
-.orb.grey { background: radial-gradient(circle at 38% 34%, #9ca3af, #4b5563 55%, #1f2937); }
+/* The logo (logo.js): an i whose dot is the lamp. Its glow spills past the box. */
+.logo { flex: none; display: block; width: 38px; height: 38px; }
+.logo svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 .list { margin: 0 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--edge); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
 .srow { display: flex; gap: 10px; align-items: center; padding: 9px 12px; }

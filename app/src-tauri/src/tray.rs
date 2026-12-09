@@ -36,7 +36,7 @@ pub fn tooltip_for(h: &Headline) -> String {
         Headline::AllWorking { count } => format!("All working ({count})"),
         Headline::AllQuiet => "All quiet".to_string(),
     };
-    format!("AI Traffic Lights: {what}")
+    format!("Tally Light: {what}")
 }
 
 fn rgb_of(c: TrayColour) -> [u8; 3] {
@@ -159,9 +159,9 @@ mod tests {
 
     #[test]
     fn tooltip_names_the_session() {
-        assert_eq!(tooltip_for(&Headline::NeedsYou { name: "ibe-back".into() }), "AI Traffic Lights: Needs you (ibe-back)");
-        assert_eq!(tooltip_for(&Headline::AllWorking { count: 2 }), "AI Traffic Lights: All working (2)");
-        assert_eq!(tooltip_for(&Headline::AllQuiet), "AI Traffic Lights: All quiet");
+        assert_eq!(tooltip_for(&Headline::NeedsYou { name: "ibe-back".into() }), "Tally Light: Needs you (ibe-back)");
+        assert_eq!(tooltip_for(&Headline::AllWorking { count: 2 }), "Tally Light: All working (2)");
+        assert_eq!(tooltip_for(&Headline::AllQuiet), "Tally Light: All quiet");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AI Traffic Lights",
+  "productName": "Tally Light",
   "mainBinaryName": "aitl",
   "version": "0.1.5",
   "identifier": "io.github.brunogfranca.aitl",
@@ -26,7 +26,7 @@
       {
         "label": "settings",
         "url": "settings.html",
-        "title": "AI Traffic Lights Settings",
+        "title": "Tally Light Settings",
         "width": 860,
         "height": 560,
         "minWidth": 640,
@@ -40,7 +40,7 @@
       {
         "label": "wizard",
         "url": "wizard.html",
-        "title": "Set up AI Traffic Lights",
+        "title": "Set up Tally Light",
         "width": 640,
         "height": 480,
         "resizable": false,

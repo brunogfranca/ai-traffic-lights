@@ -70,7 +70,7 @@ def main(argv: list) -> None:
     if current_version(ROOT) != v:  # first release: 0.1.0 is already set
         set_version(ROOT, v)
         git("commit", "-am", f"release: v{v}")
-    git("tag", "-a", f"v{v}", "-m", f"AI Traffic Lights v{v}")
+    git("tag", "-a", f"v{v}", "-m", f"Tally Light v{v}")
     print(f"Tagged v{v}. Push with: git push origin main v{v}")
 
 

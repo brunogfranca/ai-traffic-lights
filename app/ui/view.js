@@ -1,6 +1,8 @@
 // Renders the popover from the engine's view (pure; tested by view.test.mjs).
 // Payload: { view: { headline, rows }, light_status }, as serialised by the app.
 
+import { logo } from "./logo.js";
+
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -66,7 +68,7 @@ export function render(payload, nowMs) {
     .join("");
   const [lc, ll, lt] = lightChip(light_status);
   return (
-    `<div class="hero ${h.colour}"><span class="orb ${h.colour}"></span><div><h1>${esc(h.title)}</h1><small>${esc(h.detail)}</small></div></div>` +
+    `<div class="hero ${h.colour}">${logo(h.colour)}<div><h1>${esc(h.title)}</h1><small>${esc(h.detail)}</small></div></div>` +
     (rows ? `<div class="list">${rows}</div>` : "") +
     `<div class="pft"><button id="dismiss" class="pbtn" type="button">Dismiss all</button>` +
     `<span class="lchip ${lc}" role="status" title="${esc(lt)}" aria-label="${esc(lt)}"><i></i>${ll}</span>` +

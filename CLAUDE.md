@@ -1,4 +1,4 @@
-# AI Traffic Lights
+# Tally Light
 
 Tray/menu-bar app (Tauri 2 + Rust) that shows whether AI coding agents need you, on screen and on a Luxafor light.
 

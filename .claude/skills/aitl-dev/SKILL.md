@@ -1,9 +1,9 @@
 ---
 name: aitl-dev
-description: How to work on the AI Traffic Lights app (Tauri 2 + Rust tray app with Luxafor light support) in this repo, from idea to published release. Use this whenever you add a feature, fix a bug, restyle a screen (popover, Settings, setup wizard), touch hooks/Herdr/WSL sources, change how windows look on Windows or macOS, investigate a failing CI run, build or test the app on Windows with WSL or on a Mac, take UI screenshots, or cut, tag, write notes for or publish a release, even if the request doesn't name the skill.
+description: How to work on the Tally Light app, formerly AI Traffic Lights (Tauri 2 + Rust tray app with Luxafor light support) in this repo, from idea to published release. Use this whenever you add a feature, fix a bug, restyle a screen (popover, Settings, setup wizard), touch hooks/Herdr/WSL sources, change how windows look on Windows or macOS, investigate a failing CI run, build or test the app on Windows with WSL or on a Mac, take UI screenshots, or cut, tag, write notes for or publish a release, even if the request doesn't name the skill.
 ---
 
-# Working on AI Traffic Lights
+# Working on Tally Light
 
 This app ships to real people and auto-updates their installed copies, and its owner reviews hands-on on Windows (with WSL) and a Mac. Most time lost on this project went into the environment, platform quirks and "flaky" tests that were real bugs. This skill is the short path through those.
 

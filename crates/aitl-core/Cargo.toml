@@ -2,7 +2,7 @@
 name = "aitl-core"
 version = "0.1.0"
 edition = "2021"
-description = "Pure rules engine for AI Traffic Lights: sessions, ownership, headline and light timeline. No I/O."
+description = "Pure rules engine for Tally Light: sessions, ownership, headline and light timeline. No I/O."
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

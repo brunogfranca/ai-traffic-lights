@@ -1,4 +1,4 @@
-# Releasing AI Traffic Lights
+# Releasing Tally Light
 
 ## One-time setup (GitHub secrets)
 

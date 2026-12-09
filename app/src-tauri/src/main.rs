@@ -1,4 +1,4 @@
-//! AI Traffic Lights app. Also the hook helper: `aitl hook <state> --aitl-v1`.
+//! Tally Light app. Also the hook helper: `aitl hook <state> --aitl-v1`.
 //!
 //! Threads: sources hub → engine (owns the core) → light thread, tray, popover.
 
@@ -388,7 +388,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("build AI Traffic Lights");
+        .expect("build Tally Light");
 
     app.run(|app, event| match event {
         // A tray app keeps running with its popover hidden; only "Quit" exits.

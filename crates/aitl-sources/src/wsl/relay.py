@@ -1,4 +1,4 @@
-# AI Traffic Lights relay. Runs INSIDE a WSL distro, started by the Windows app
+# Tally Light relay. Runs INSIDE a WSL distro, started by the Windows app
 # through wsl.exe (the script travels base64-encoded; nothing is installed).
 # One JSON object per line on stdin/stdout:
 #   host -> relay: {"op":"open","c":N}  {"op":"line","c":N,"data":"..."}  {"op":"close","c":N}

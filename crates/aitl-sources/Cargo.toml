@@ -2,7 +2,7 @@
 name = "aitl-sources"
 version = "0.1.0"
 edition = "2021"
-description = "Event sources for AI Traffic Lights: Claude Code hooks, Herdr, WSL relay, hook installer."
+description = "Event sources for Tally Light: Claude Code hooks, Herdr, WSL relay, hook installer."
 
 [dependencies]
 aitl-core = { path = "../aitl-core" }

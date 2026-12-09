@@ -1,5 +1,5 @@
 #!/bin/sh
-# AI Traffic Lights hook, installed by the app. Sends one line to the app's relay.
+# Tally Light hook, installed by the app. Sends one line to the app's relay.
 # Always exits 0: a missing or broken app must never affect Claude Code.
 # Claude's hook input goes to python on stdin (it can be large: tool output).
 state="$1"

@@ -2,6 +2,8 @@
 // env: { os, herdr_app, herdr_cli, wsl: [{ name, running, python3 }] } from the app.
 // state: { herdr_app, herdr_cli, choices: { "native": bool, "wsl:<name>": bool } }
 
+import { logo } from "./logo.js";
+
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -52,7 +54,7 @@ const head = (title, sub = "") => `<h1>${title}</h1>${sub ? `<p class="lede">${s
 export function renderStep(id, state, env, lightStatus = "NotConnected") {
   switch (id) {
     case "welcome":
-      return `<div class="center"><div class="lamps"><span class="orb red"></span><span class="orb off"></span><span class="orb off"></span></div>` +
+      return `<div class="center">${logo("red", "hero-logo")}` +
         `<h1 class="big">Your agents, one glance away</h1>` +
         `<p class="lede">Red when a Claude Code or Herdr session needs you, amber while it works, green when it's done. In your ${trayWord(env)}, and on your Luxafor if you have one.</p></div>`;
     case "herdr":
@@ -87,10 +89,10 @@ export function renderStep(id, state, env, lightStatus = "NotConnected") {
     }
     case "pin":
       return head("Keep the icon visible", "Windows hides new tray icons. To keep this one on the taskbar:") +
-        `<section class="card"><ol class="steps"><li><span>Open Settings → Personalization → Taskbar.</span></li><li><span>Open <b>Other system tray icons</b>.</span></li><li><span>Turn on <b>AI Traffic Lights</b>.</span></li></ol></section>` +
+        `<section class="card"><ol class="steps"><li><span>Open Settings → Personalization → Taskbar.</span></li><li><span>Open <b>Other system tray icons</b>.</span></li><li><span>Turn on <b>Tally Light</b>.</span></li></ol></section>` +
         `<p class="note">Or drag the dot from the ^ overflow onto the taskbar.</p>`;
     default:
-      return `<div class="center"><span class="orb green xl"></span><h1 class="big">You're all set</h1>` +
+      return `<div class="center">${logo("green", "hero-logo")}<h1 class="big">You're all set</h1>` +
         `<p class="lede">Look for the dot in your ${trayWord(env)}. Click it to see your sessions; right-click for the menu and Settings.</p></div>`;
   }
 }

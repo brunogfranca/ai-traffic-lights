@@ -58,6 +58,13 @@ const tests = {
     assert.deepEqual(progress(mac, initialState(mac), 0), { n: 5, label: "1 / 5", pct: 20 });
     assert.deepEqual(progress(win, initialState(win), 6), { n: 7, label: "7 / 7", pct: 100 });
   },
+  welcome_and_done_show_the_logo() {
+    assert.match(renderStep("welcome", initialState(win), win), /<span class="logo red hero-logo"><svg/);
+    assert.match(renderStep("done", initialState(win), win), /<span class="logo green hero-logo"><svg/);
+  },
+  pin_step_names_the_app() {
+    assert.match(renderStep("pin", initialState(win), win), /Turn on <b>Tally Light<\/b>/);
+  },
   closing_early_marks_wizard_done() {
     const out = finish(initialState(mac), settings(), false);
     assert.equal(out.settings.wizard_done, true);

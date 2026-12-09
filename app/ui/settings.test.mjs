@@ -67,7 +67,9 @@ const tests = {
     assert.match(html, /role="switch" data-field="sources\.herdr_cli" aria-checked="false"/);
     const g = renderGeneral(base(), "0.1.0");
     assert.match(g, /role="switch" data-field="start_at_login" aria-checked="true"><i>/);
-    assert.match(g, /Opens AI Traffic Lights when you sign in/);
+    assert.match(g, /Opens Tally Light when you sign in/);
+    assert.match(g, /<h2>Tally Light<\/h2>/);
+    assert.match(g, /<div class="appicon"><span class="logo red"><svg/);
   },
   light_disabled_without_device() {
     const html = renderLight(base(), "NotConnected", grey);

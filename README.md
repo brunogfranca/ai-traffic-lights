@@ -1,4 +1,6 @@
-# AI Traffic Lights
+# Tally Light
+
+(Formerly "AI Traffic Lights". The repo, the binary `aitl` and the app identifier keep the old short name.)
 
 The Python prototype now lives in `legacy/`; the cross-platform app is being built in `crates/`.
 

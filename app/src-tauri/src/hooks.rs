@@ -88,7 +88,7 @@ fn desired_for(env: &HookEnv, native: bool) -> Value {
 pub fn install_blocker(exe: &Path) -> Option<&'static str> {
     exe.to_string_lossy()
         .contains("/AppTranslocation/")
-        .then_some("Move AI Traffic Lights to Applications, then open it again.")
+        .then_some("Move Tally Light to Applications, then open it again.")
 }
 
 /// Runs `action` at one location (`Check` only reads).
@@ -219,7 +219,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         HookEnv {
             native: Location::Native(d.join(".claude/settings.json")),
-            exe: PathBuf::from("C:/Program Files/AI Traffic Lights/aitl.exe"),
+            exe: PathBuf::from("C:/Program Files/Tally Light/aitl.exe"),
             wsl_location: Box::new(move |_d: &str, _r: &[String]| {
                 probes.fetch_add(1, Ordering::SeqCst);
                 None
@@ -234,8 +234,8 @@ mod tests {
 
     #[test]
     fn paths_with_spaces_are_quoted() {
-        assert_eq!(native_command(Path::new("/Applications/AI Traffic Lights.app/Contents/MacOS/aitl"), HookState::Working),
-            "\"/Applications/AI Traffic Lights.app/Contents/MacOS/aitl\" hook working --aitl-v1");
+        assert_eq!(native_command(Path::new("/Applications/Tally Light.app/Contents/MacOS/aitl"), HookState::Working),
+            "\"/Applications/Tally Light.app/Contents/MacOS/aitl\" hook working --aitl-v1");
     }
 
     #[test]
@@ -263,7 +263,7 @@ mod tests {
         assert_eq!(rows(&e, &[], &[])[0].status, RowStatus::Installed);
     }
 
-    const TRANSLOCATED: &str = "/private/var/folders/x/AppTranslocation/ABC/d/AI Traffic Lights.app/Contents/MacOS/aitl";
+    const TRANSLOCATED: &str = "/private/var/folders/x/AppTranslocation/ABC/d/Tally Light.app/Contents/MacOS/aitl";
 
     #[test]
     fn install_refused_from_translocated_path() {
@@ -271,7 +271,7 @@ mod tests {
         e.exe = PathBuf::from(TRANSLOCATED);
         let Location::Native(file) = &e.native else { unreachable!() };
         assert_eq!(act(&e, "native", Action::Install, &[]).status,
-            RowStatus::Error("Move AI Traffic Lights to Applications, then open it again.".into()));
+            RowStatus::Error("Move Tally Light to Applications, then open it again.".into()));
         assert!(!file.exists(), "settings file untouched");
     }
 
