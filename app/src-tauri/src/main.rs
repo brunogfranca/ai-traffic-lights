@@ -16,6 +16,7 @@ mod light;
 mod popover;
 mod settings;
 mod tray;
+mod tray_art;
 mod updates;
 
 use aitl_core::{Config, TrayView};

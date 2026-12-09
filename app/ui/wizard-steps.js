@@ -90,10 +90,10 @@ export function renderStep(id, state, env, lightStatus = "NotConnected") {
     case "pin":
       return head("Keep the icon visible", "Windows hides new tray icons. To keep this one on the taskbar:") +
         `<section class="card"><ol class="steps"><li><span>Open Settings → Personalization → Taskbar.</span></li><li><span>Open <b>Other system tray icons</b>.</span></li><li><span>Turn on <b>Tally Light</b>.</span></li></ol></section>` +
-        `<p class="note">Or drag the dot from the ^ overflow onto the taskbar.</p>`;
+        `<p class="note">Or drag the i from the ^ overflow onto the taskbar.</p>`;
     default:
       return `<div class="center">${logo("green", "hero-logo")}<h1 class="big">You're all set</h1>` +
-        `<p class="lede">Look for the dot in your ${trayWord(env)}. Click it to see your sessions; right-click for the menu and Settings.</p></div>`;
+        `<p class="lede">Look for the i in your ${trayWord(env)}. Click it to see your sessions; right-click for the menu and Settings.</p></div>`;
   }
 }
 

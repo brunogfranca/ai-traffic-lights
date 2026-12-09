@@ -64,6 +64,8 @@ const tests = {
   },
   pin_step_names_the_app() {
     assert.match(renderStep("pin", initialState(win), win), /Turn on <b>Tally Light<\/b>/);
+    assert.match(renderStep("pin", initialState(win), win), /drag the i from/);
+    assert.match(renderStep("done", initialState(win), win), /Look for the i in your tray/);
   },
   closing_early_marks_wizard_done() {
     const out = finish(initialState(mac), settings(), false);
