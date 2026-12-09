@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # For a GitHub Actions job: log in to the tallylight.dev Vercel project with VERCEL_TOKEN and
-# export the named variables (masked in logs) to later steps. The Blob store uses Vercel's
-# OIDC login, so jobs need VERCEL_OIDC_TOKEN + BLOB_STORE_ID rather than a stored Blob token.
-# Usage: scripts/release/vercel-env.sh VERCEL_OIDC_TOKEN BLOB_STORE_ID [REVALIDATE_SECRET]
+# export the named variables (masked in logs) to later steps. The Blob store's read-write
+# token lives in the Vercel project (added by the store connection), not in GitHub.
+# Usage: scripts/release/vercel-env.sh BLOB_READ_WRITE_TOKEN [REVALIDATE_SECRET]
 set -euo pipefail
 : "${VERCEL_TOKEN:?set the VERCEL_TOKEN secret}"
 VERCEL="npx -y vercel@59"

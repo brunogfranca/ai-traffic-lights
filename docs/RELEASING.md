@@ -15,7 +15,7 @@ Settings → Secrets and variables → Actions on the repo, or `gh secret set NA
 | `APPLE_ID` | Your Apple ID email. |
 | `APPLE_PASSWORD` | An app-specific password from appleid.apple.com (not your Apple ID password). |
 | `APPLE_TEAM_ID` | Your 10-character Team ID (developer.apple.com → Membership). |
-| `VERCEL_TOKEN` | A Vercel access token (vercel.com/account/tokens, scope: the `brunogomesfrancas-projects` team). The release workflows use it to log in to the tallylight.dev project and pull its Blob login (`VERCEL_OIDC_TOKEN` + `BLOB_STORE_ID`) and `REVALIDATE_SECRET`. The Blob store must allow OIDC for the Development environment, since that is what a pulled token counts as. |
+| `VERCEL_TOKEN` | A Vercel access token (vercel.com/account/tokens, scope: the `brunogomesfrancas-projects` team). `scripts/release/vercel-env.sh` uses it to pull the tallylight.dev project's `BLOB_READ_WRITE_TOKEN` (added to the project by the Blob store's connection) and `REVALIDATE_SECRET`, masked, for the release jobs. |
 
 Until the Apple secrets are set, a tag still builds a Windows-only draft (the macOS job fails); set them before the first public release.
 
