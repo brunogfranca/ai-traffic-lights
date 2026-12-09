@@ -16,6 +16,8 @@ pub trait Targets: Send {
     fn autostart(&mut self, on: bool);
     /// "Install updates automatically" on or off.
     fn auto_update(&mut self, on: bool);
+    /// Sound alert settings changed.
+    fn sound(&mut self, s: crate::sound::SoundSettings);
 }
 
 pub struct Controller<T: Targets> {
@@ -60,6 +62,9 @@ impl<T: Targets> Controller<T> {
         if new.auto_update != self.current.auto_update {
             self.targets.auto_update(new.auto_update);
         }
+        if new.sound != self.current.sound {
+            self.targets.sound(new.sound);
+        }
         if new.left_click != self.current.left_click {
             self.targets.left_click(new.left_click);
         }
@@ -91,6 +96,7 @@ mod tests {
         fn left_click(&mut self, l: LeftClick) { self.0.lock().unwrap().0.push(format!("left {l:?}")); }
         fn autostart(&mut self, on: bool) { self.0.lock().unwrap().0.push(format!("autostart {on}")); }
         fn auto_update(&mut self, on: bool) { self.0.lock().unwrap().0.push(format!("auto_update {on}")); }
+        fn sound(&mut self, s: crate::sound::SoundSettings) { self.0.lock().unwrap().0.push(format!("sound {:?} {}", s.done.sound, s.done.volume)); }
     }
 
     fn detected() -> SourcesConfig {
@@ -119,6 +125,18 @@ mod tests {
         s.light.max_pct = 50;
         ctl.apply(s).unwrap();
         assert!(!calls(&c).iter().any(|x| x.starts_with("autostart")), "unrelated change leaves autostart alone");
+    }
+
+    #[test]
+    fn sound_change_reaches_target() {
+        let (mut ctl, c) = rig("sound");
+        let mut s = ctl.current().clone();
+        s.sound.done.sound = crate::sound::SoundName::Chime;
+        s.sound.done.volume = 40;
+        ctl.apply(s.clone()).unwrap();
+        assert_eq!(calls(&c), vec!["sound Chime 40"]);
+        ctl.apply(s).unwrap();
+        assert!(calls(&c).is_empty(), "unchanged sound: no call");
     }
 
     #[test]

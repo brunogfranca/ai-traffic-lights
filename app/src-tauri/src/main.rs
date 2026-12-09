@@ -15,6 +15,7 @@ mod hooks;
 mod light;
 mod popover;
 mod settings;
+mod sound;
 mod tray;
 mod tray_art;
 mod updates;
@@ -68,6 +69,9 @@ impl controller::Targets for AppTargets {
         if let Ok(mut left) = self.left.lock() {
             *left = l;
         }
+    }
+    fn sound(&mut self, s: sound::SoundSettings) {
+        let _ = s;
     }
     fn auto_update(&mut self, on: bool) {
         self.app.state::<updates::Updates>().auto.store(on, std::sync::atomic::Ordering::SeqCst);
