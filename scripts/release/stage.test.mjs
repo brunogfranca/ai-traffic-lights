@@ -5,27 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { stage } from "./stage.mjs";
-
-/** An in-memory stand-in for Blob. */
-export function memoryStore(initial = {}) {
-  const files = new Map(Object.entries(initial));
-  const writes = [];
-  return {
-    files,
-    writes,
-    async put(path, data, { overwrite }) {
-      if (files.has(path) && !overwrite) throw new Error(`exists: ${path}`);
-      files.set(path, typeof data === "string" ? data : Buffer.from(data).toString("latin1"));
-      writes.push(path);
-    },
-    async exists(path) {
-      return files.has(path);
-    },
-    async readJson(path) {
-      return files.has(path) ? JSON.parse(files.get(path)) : null;
-    },
-  };
-}
+import { memoryStore } from "./memory-store.mjs";
 
 function artifacts() {
   const dir = mkdtempSync(join(tmpdir(), "stage-"));
