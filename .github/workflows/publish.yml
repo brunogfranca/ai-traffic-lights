@@ -30,14 +30,14 @@ jobs:
       - name: Install the release scripts
         working-directory: scripts/release
         run: npm ci
+      - name: Log in to Vercel Blob
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: bash scripts/release/vercel-env.sh VERCEL_OIDC_TOKEN BLOB_STORE_ID REVALIDATE_SECRET
       - name: Add it to the release index
         working-directory: scripts/release
-        env:
-          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: node publish.mjs "$VERSION" "../../release-notes/$VERSION.md" "$RUNNER_TEMP/latest.json"
       - name: Refresh tallylight.dev and wait until it serves this version
-        env:
-          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
         run: |
           curl -fsS -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" https://tallylight.dev/api/revalidate
           for i in $(seq 1 24); do

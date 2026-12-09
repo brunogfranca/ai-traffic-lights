@@ -12,11 +12,14 @@ jobs:
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Log in to Vercel Blob
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: bash scripts/release/vercel-env.sh VERCEL_OIDC_TOKEN BLOB_STORE_ID
       - name: Install the release scripts
         working-directory: scripts/release
         run: npm ci

@@ -42,8 +42,7 @@ The updater only sees the newest **published** release.
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | A "Developer ID Application" `.p12`, base64-encoded, and its export password. |
 | `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID` | For example `Developer ID Application: <Name> (<TEAMID>)` and the 10-character Team ID. |
 | `APPLE_ID`, `APPLE_PASSWORD` | Apple ID email and an app-specific password (appleid.apple.com). |
-| `BLOB_READ_WRITE_TOKEN` | The tallylight.dev Blob store's read-write token. Stages and publishes releases. |
-| `REVALIDATE_SECRET` | Same value as the website's env var; Publish uses it to refresh the site. |
+| `VERCEL_TOKEN` | Vercel access token for the `brunogomesfrancas-projects` team. `scripts/release/vercel-env.sh` uses it to pull the tallylight.dev project's Blob login (OIDC: `VERCEL_OIDC_TOKEN` + `BLOB_STORE_ID`) and `REVALIDATE_SECRET`; the Blob store has no read-write token. The store must allow OIDC for Development (a pulled token counts as Development). |
 
 Set them with `gh secret set NAME -R brunogfranca/ai-traffic-lights`. It prompts for the value, so it never lands in shell history or a chat. Never paste secret values into a conversation.
 
