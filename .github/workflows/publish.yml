@@ -1,0 +1,48 @@
+# Make a staged version live: tallylight.dev shows it, installed apps update to it, and its
+# GitHub release (changelog + a latest.json pointing at tallylight.dev) is created.
+# Run from the Actions tab once the Release workflow for the tag is green.
+name: Publish
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 0.3.0 (staged by the Release workflow)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 1.2.3"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install the release scripts
+        working-directory: scripts/release
+        run: npm ci
+      - name: Add it to the release index
+        working-directory: scripts/release
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: node publish.mjs "$VERSION" "../../release-notes/$VERSION.md" "$RUNNER_TEMP/latest.json"
+      - name: Create the GitHub release (changelog, and latest.json for copies still on v0.2.0)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v$VERSION" --title "Tally Light v$VERSION" \
+            --notes-file "release-notes/$VERSION.md" --latest "$RUNNER_TEMP/latest.json"
+      - name: Refresh tallylight.dev
+        env:
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" https://tallylight.dev/api/revalidate

@@ -221,16 +221,26 @@ pub async fn install_update(app: AppHandle) {
     .await;
 }
 
+/// The website's changelog entry for `version` (the "What's new" link in Settings).
+pub fn release_notes_url(version: &str) -> String {
+    format!("https://tallylight.dev/changelog#v{version}")
+}
+
 #[tauri::command]
 pub fn open_release_notes(app: AppHandle) {
     use tauri_plugin_opener::OpenerExt;
-    let url = format!("https://github.com/brunogfranca/ai-traffic-lights/releases/tag/v{}", app.package_info().version);
+    let url = release_notes_url(&app.package_info().version.to_string());
     let _ = app.opener().open_url(url, None::<&str>);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_notes_open_the_website_changelog() {
+        assert_eq!(release_notes_url("0.3.0"), "https://tallylight.dev/changelog#v0.3.0");
+    }
 
     #[test]
     fn may_restart_only_when_all_quiet() {

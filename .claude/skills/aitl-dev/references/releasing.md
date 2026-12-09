@@ -4,22 +4,20 @@ A published release reaches every installed copy through the in-app updater, so 
 
 ## Each release
 
-1. **Get main ready:** merge the branch into `main` (fast-forward) and run the Linux, page and release-script tests on `main`. CI must be green on the branch first.
-2. **Tag:** run `python3 scripts/release.py X.Y.Z` on a clean, up-to-date `main`. It sets the version in `app/src-tauri/tauri.conf.json`, `app/src-tauri/Cargo.toml` and `Cargo.lock`, commits `release: vX.Y.Z` and tags `vX.Y.Z`. If the version is already set, it only tags.
-3. **Push:** `git push origin main vX.Y.Z`. The Release workflow builds the universal macOS DMG (signed and notarized) and the Windows NSIS installer, plus `latest.json`, into a **draft** release. It takes about 10 minutes.
-4. **Check the draft:**
+Installers and updates are served from tallylight.dev (Vercel Blob, `releases/<version>/`, every version kept forever). The full steps are in `docs/RELEASING.md`; in short:
+
+1. **Notes:** write `release-notes/X.Y.Z.md` (`## What's new`, then `## Install`), and get the owner's OK on the wording.
+2. **Get main ready:** merge the branch (fast-forward) and run the Linux, page and release-script tests on `main` (`cd scripts/release && npm test`). CI must be green on the branch first.
+3. **Tag:** `python3 scripts/release.py X.Y.Z` on a clean, up-to-date `main`.
+4. **Push:** `git push origin main vX.Y.Z`. The Release workflow builds, signs and notarizes, then **stages** the files in Blob. Nothing is live.
+5. **Check the stage:** the `stage` job's log says "Staged X.Y.Z: 6 update targets"; notarization shows "Notarizing Finished with status Accepted" in the macOS job.
+6. **Publish** once the owner says so: Actions → Publish → version `X.Y.Z`. It updates `releases/index.json`, creates the GitHub release (notes + `latest.json`), and refreshes tallylight.dev.
+7. **Confirm the updater sees it:**
    ```
-   gh release view vX.Y.Z --json isDraft,assets -q '.isDraft, (.assets[].name)'
+   curl -s https://tallylight.dev/updates/darwin/aarch64/0.0.0 | python3 -c "import json,sys; print(json.load(sys.stdin)['version'])"
    ```
-   Expect the `.dmg`, the `-setup.exe` and its `.sig`, the `.app.tar.gz` and its `.sig`, and `latest.json`. Notarization shows in the macOS job log as "Notarizing Finished with status Accepted".
-5. **Publish** once the owner says so: write notes to a file and run
-   ```
-   gh release edit vX.Y.Z --notes-file notes.md --draft=false --latest
-   ```
-6. **Confirm the updater sees it:**
-   ```
-   curl -sL https://github.com/brunogfranca/ai-traffic-lights/releases/latest/download/latest.json | python3 -c "import json,sys; print(json.load(sys.stdin)['version'])"
-   ```
+
+The website (repo `brunogfranca/tally-light`) reads `releases/index.json` for its download links, version, changelog and the updater's answers, and logs every download, update and check for `/stats`.
 
 ## Release notes
 
@@ -44,6 +42,8 @@ The updater only sees the newest **published** release.
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | A "Developer ID Application" `.p12`, base64-encoded, and its export password. |
 | `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID` | For example `Developer ID Application: <Name> (<TEAMID>)` and the 10-character Team ID. |
 | `APPLE_ID`, `APPLE_PASSWORD` | Apple ID email and an app-specific password (appleid.apple.com). |
+| `BLOB_READ_WRITE_TOKEN` | The tallylight.dev Blob store's read-write token. Stages and publishes releases. |
+| `REVALIDATE_SECRET` | Same value as the website's env var; Publish uses it to refresh the site. |
 
 Set them with `gh secret set NAME -R brunogfranca/ai-traffic-lights`. It prompts for the value, so it never lands in shell history or a chat. Never paste secret values into a conversation.
 
@@ -55,4 +55,4 @@ Set them with `gh secret set NAME -R brunogfranca/ai-traffic-lights`. It prompts
 
 ## If the source repo goes private
 
-The updater and downloads can't read a private repo's releases. Point `RELEASE_OWNER` and `RELEASE_REPO` in `.github/workflows/release.yml`, and the updater endpoint in `tauri.conf.json`, at a public releases repo.
+Installers and updates come from tallylight.dev, so a private repo no longer breaks downloads or updates from v0.3.0 on. Only copies still on v0.2.0 (which check GitHub's latest release for `latest.json`) would stop seeing updates; they'd need a manual reinstall from tallylight.dev.

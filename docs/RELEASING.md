@@ -15,6 +15,8 @@ Settings → Secrets and variables → Actions on the repo, or `gh secret set NA
 | `APPLE_ID` | Your Apple ID email. |
 | `APPLE_PASSWORD` | An app-specific password from appleid.apple.com (not your Apple ID password). |
 | `APPLE_TEAM_ID` | Your 10-character Team ID (developer.apple.com → Membership). |
+| `BLOB_READ_WRITE_TOKEN` | The read-write token of the Vercel Blob store attached to the tallylight.dev project (Vercel → Storage → the store → `.env.local` tab). Stages and publishes releases. |
+| `REVALIDATE_SECRET` | The same value as the website's `REVALIDATE_SECRET` env var. Lets Publish refresh tallylight.dev at once. |
 
 Until the Apple secrets are set, a tag still builds a Windows-only draft (the macOS job fails); set them before the first public release.
 
@@ -22,8 +24,17 @@ Windows builds are unsigned for now: SmartScreen shows "Windows protected your P
 
 ## Each release
 
-1. On an up-to-date, clean `main`: `python3 scripts/release.py 0.2.0`
-2. `git push origin main v0.2.0`
-3. GitHub Actions → Release builds both installers (about 20 minutes) into a **draft** release.
-4. Check the draft has the `.dmg`, the `-setup.exe` and `latest.json`, write release notes, and publish.
-5. Installed apps pick it up within 6 hours (or Settings → General → Check now).
+Installers and updates are served from tallylight.dev (files in Vercel Blob under `releases/<version>/`). Every version is kept there forever. GitHub keeps one release per version for history: its changelog and a `latest.json` (for copies still on v0.2.0, which check GitHub) pointing at tallylight.dev.
+
+1. Write the user-facing notes in `release-notes/X.Y.Z.md`: a `## What's new` section (shown on tallylight.dev/changelog and in the app's update notes) and a `## Install` section (GitHub only). Commit them.
+2. On an up-to-date, clean `main`: `python3 scripts/release.py X.Y.Z`, then `git push origin main vX.Y.Z`.
+3. GitHub Actions → **Release** builds, signs and notarizes both installers (about 20 minutes) and **stages** them in Blob. Nothing is live yet.
+4. Check the stage: the `stage` job lists six update targets, and `$BLOB_BASE_URL/releases/X.Y.Z/manifest.json` exists.
+5. GitHub Actions → **Publish** → Run workflow → version `X.Y.Z`. This makes it live: tallylight.dev shows it, `/download/mac` and `/download/windows` serve it, installed apps update to it, and the GitHub release is created.
+6. Confirm: `curl -s https://tallylight.dev/updates/darwin/aarch64/0.0.0 | jq .version` prints `X.Y.Z`.
+
+Installed apps pick it up within 6 hours (or Settings → General → Check now).
+
+## Download metrics
+
+tallylight.dev/stats (user `tally`, the `STATS_PASSWORD` set in Vercel) shows downloads, updates and update checks, with totals and daily unique visitors. Numbers appear after the hourly archive job runs.

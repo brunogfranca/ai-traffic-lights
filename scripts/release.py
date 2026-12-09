@@ -3,7 +3,8 @@
 
 Sets the version in the app's config and Cargo files, commits "release: v0.2.0"
 and tags v0.2.0. It does not push: run `git push origin main v0.2.0` after a look.
-CI then builds signed installers into a draft GitHub release (see docs/RELEASING.md).
+CI then builds signed installers and stages them in Blob; the Publish workflow makes
+them live on tallylight.dev (see docs/RELEASING.md).
 """
 import json
 import pathlib

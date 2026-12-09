@@ -1,19 +1,14 @@
-# Signed release builds. Push a tag vX.Y.Z (scripts/release.py makes one) and this
-# builds the macOS DMG (universal, signed, notarized) and the Windows installer,
-# plus latest.json for in-app updates, into a DRAFT release. Publish it by hand.
+# Signed release builds. Push a tag vX.Y.Z (scripts/release.py makes one) and this builds
+# the macOS DMG (universal, signed, notarized) and the Windows installer, plus their update
+# packages and signatures, then STAGES them in Blob under releases/X.Y.Z/ for tallylight.dev.
+# Nothing is live until the Publish workflow runs (see docs/RELEASING.md).
 name: Release
 on:
   push:
     tags: ["v*"]
 
-# Where releases are published. If the source repo goes private, point this at a
-# public releases repo (and the updater endpoint in tauri.conf.json).
-env:
-  RELEASE_OWNER: brunogfranca
-  RELEASE_REPO: ai-traffic-lights
-
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -40,8 +35,8 @@ jobs:
         working-directory: app
         run: npm ci
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -52,11 +47,44 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           projectPath: app
-          owner: ${{ env.RELEASE_OWNER }}
-          repo: ${{ env.RELEASE_REPO }}
-          tagName: ${{ github.ref_name }}
-          releaseName: "Tally Light ${{ github.ref_name }}"
-          releaseBody: "Download the installer for your system below. Windows: the -setup.exe. Mac: the .dmg."
-          releaseDraft: true
-          includeUpdaterJson: true
           args: ${{ matrix.args }}
+      - name: Collect the installers, update packages and signatures
+        shell: bash
+        env:
+          PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          echo "$PATHS" | jq -r '.[]' | while read -r f; do
+            case "$f" in
+              *.dmg|*-setup.exe|*-setup.exe.sig|*.app.tar.gz|*.app.tar.gz.sig) cp "$f" dist/ ;;
+            esac
+          done
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  stage:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bundle-*
+          path: artifacts
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install the release scripts
+        working-directory: scripts/release
+        run: npm ci
+      - name: Stage in Blob (not live until Publish)
+        working-directory: scripts/release
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: node stage.mjs "${GITHUB_REF_NAME#v}" ../../artifacts
