@@ -7,7 +7,30 @@ import { updaterJson, whatsNew, withRelease } from "./lib.mjs";
 
 const SITE = "https://tallylight.dev";
 
-export async function publish({ version, notesMarkdown, date, store }) {
+const ATTEMPTS = 10;
+const RETRY_MS = 1500;
+
+/** Adds `entry` to releases/index.json, writing only over the exact index it read (its etag).
+ *  Blob can return the previous index for a few seconds after an overwrite; a write based on
+ *  that would drop the version just published, so a conflict means: wait, re-read, retry. */
+async function addToIndex(store, entry, sleep) {
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const current = await store.readJsonVersioned("releases/index.json");
+    const next = JSON.stringify(withRelease(current?.data, entry), null, 2);
+    try {
+      await store.put("releases/index.json", next, current ? { ifMatch: current.etag } : { overwrite: false });
+      return;
+    } catch (e) {
+      if (!e?.conflict) throw e;
+      await sleep(RETRY_MS);
+    }
+  }
+  throw new Error(`releases/index.json kept changing; ${entry.version} was not added. Run Publish again.`);
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function publish({ version, notesMarkdown, date, store, sleep = wait }) {
   const manifest = await store.readJson(`releases/${version}/manifest.json`);
   if (!manifest) throw new Error(`${version} is not staged: no manifest`);
   const files = new Set([manifest.files.mac, manifest.files.windows, ...Object.values(manifest.updates).map((u) => u.file)]);
@@ -15,8 +38,7 @@ export async function publish({ version, notesMarkdown, date, store }) {
 
   const entry = { ...manifest, date, notes: whatsNew(notesMarkdown) };
   await store.put(`releases/${version}/notes.md`, notesMarkdown, { overwrite: true });
-  const index = await store.readJson("releases/index.json");
-  await store.put("releases/index.json", JSON.stringify(withRelease(index, entry), null, 2), { overwrite: true });
+  await addToIndex(store, entry, sleep);
 
   const githubLatestJson = updaterJson(entry, (key) => `${SITE}/updates/file/${version}/${key}`);
   return { entry, githubLatestJson };

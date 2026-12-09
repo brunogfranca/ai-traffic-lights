@@ -10,13 +10,20 @@ const SHORT_CACHE = new Set(["releases/index.json"]);
 export function blobStore(blob = sdk) {
   const read = (path) => blob.get(path, { access: "public", useCache: false });
   return {
-    async put(path, data, { overwrite }) {
-      await blob.put(path, data, {
-        access: "public",
-        addRandomSuffix: false,
-        allowOverwrite: overwrite,
-        ...(SHORT_CACHE.has(path) ? { cacheControlMaxAge: 60 } : {}),
-      });
+    /** `ifMatch`: write only if the blob's etag still matches; a mismatch throws { conflict: true }. */
+    async put(path, data, { overwrite = false, ifMatch } = {}) {
+      try {
+        await blob.put(path, data, {
+          access: "public",
+          addRandomSuffix: false,
+          ...(ifMatch ? { ifMatch } : { allowOverwrite: overwrite }),
+          ...(SHORT_CACHE.has(path) ? { cacheControlMaxAge: 60 } : {}),
+        });
+      } catch (e) {
+        const lost = e instanceof blob.BlobPreconditionFailedError || (!overwrite && !ifMatch && /already exists/i.test(String(e?.message)));
+        if (lost) throw Object.assign(new Error(`${path} changed meanwhile`), { conflict: true, cause: e });
+        throw e;
+      }
     },
     async exists(path) {
       try {
@@ -28,9 +35,13 @@ export function blobStore(blob = sdk) {
       }
     },
     async readJson(path) {
+      return (await this.readJsonVersioned(path))?.data ?? null;
+    },
+    /** The JSON and its etag (for a later conditional put), or null if missing. */
+    async readJsonVersioned(path) {
       const result = await read(path);
       if (!result?.stream) return null;
-      return JSON.parse(await new Response(result.stream).text());
+      return { data: JSON.parse(await new Response(result.stream).text()), etag: result.blob.etag };
     },
   };
 }

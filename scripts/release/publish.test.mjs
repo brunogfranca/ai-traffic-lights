@@ -44,3 +44,25 @@ test("publish refuses when a staged file is missing, and leaves the index alone"
 test("publish refuses a version with no manifest", async () => {
   await assert.rejects(publish({ version: "0.4.0", notesMarkdown: NOTES, date: "d", store: staged() }), /not staged/);
 });
+
+test("publish keeps every version when a read right after a write returns the old index", async () => {
+  const files = (v) => ({
+    [`releases/${v}/manifest.json`]: JSON.stringify({ ...manifest, version: v, files: { mac: `releases/${v}/a.dmg`, windows: `releases/${v}/a-setup.exe` }, updates: {} }),
+    [`releases/${v}/a.dmg`]: "x",
+    [`releases/${v}/a-setup.exe`]: "x",
+  });
+  const store = memoryStore({ ...files("0.1.0"), ...files("0.1.1"), ...files("0.1.2") }, { staleReads: 2 });
+  for (const v of ["0.1.0", "0.1.1", "0.1.2"]) await publish({ version: v, notesMarkdown: NOTES, date: "d", store, sleep: async () => {} });
+  const index = JSON.parse(store.files.get("releases/index.json"));
+  assert.deepEqual(index.versions.map((x) => x.version), ["0.1.2", "0.1.1", "0.1.0"]);
+});
+
+test("publish gives up after repeated conflicts instead of writing a stale index", async () => {
+  const store = staged();
+  const realPut = store.put.bind(store);
+  store.put = async (path, data, opts) => {
+    if (path === "releases/index.json") throw Object.assign(new Error("conflict"), { conflict: true });
+    return realPut(path, data, opts);
+  };
+  await assert.rejects(publish({ version: "0.3.0", notesMarkdown: NOTES, date: "d", store, sleep: async () => {} }), /kept changing/);
+});
