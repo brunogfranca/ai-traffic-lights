@@ -3,8 +3,9 @@
 //! Lit (red, green, amber): the dot is the lamp, with the "medium" glow, and its light
 //! tints the top of the stem. Off (grey): the plain i in the ink colour, no glow
 //! (on macOS this one is shown as a template image, so only its alpha matters).
-//! Geometry is the logo's 64-unit i inside an 88-unit square starting at (-12, -14),
-//! so the glow fits inside the icon (a tray icon can't draw outside its own box).
+//! Geometry is the logo's 64-unit i, framed tightly (a 62-unit square from (1, 1)) so the
+//! letter fills about 90% of the icon's height. The glow is shorter than on the pages
+//! (radius 14 units, not 30) so it still fits: a tray icon can't draw outside its own box.
 
 use crate::tray::TrayColour;
 
@@ -40,20 +41,22 @@ fn lamp(c: TrayColour) -> Option<[[f32; 3]; 5]> {
 
 const HALO_CENTRE: f32 = 0.6; // "medium" glow: opacity at the lamp
 const HALO_HALF: f32 = 0.21; // ... at half the halo's radius
+const HALO_R: f32 = 14.0; // halo radius, units (reaches the top of the frame)
+const FRAME: (f32, f32, f32) = (1.0, 1.0, 62.0); // left, top, side, in units
 
 /// Unit coordinates (logo space) to pixel coordinates. `inset` is the empty margin,
 /// as a fraction of `size`, on each side (macOS draws the 18 pt design in a 22 pt box).
 #[cfg(test)]
 fn to_px(size: u32, inset: f32, ux: f32, uy: f32) -> (f32, f32) {
     let pad = size as f32 * inset;
-    let s = (size as f32 - 2.0 * pad) / 88.0;
-    (pad + (ux + 12.0) * s, pad + (uy + 14.0) * s)
+    let s = (size as f32 - 2.0 * pad) / FRAME.2;
+    (pad + (ux - FRAME.0) * s, pad + (uy - FRAME.1) * s)
 }
 
 fn to_unit(size: u32, inset: f32, px: f32, py: f32) -> (f32, f32) {
     let pad = size as f32 * inset;
-    let s = (size as f32 - 2.0 * pad) / 88.0;
-    ((px - pad) / s - 12.0, (py - pad) / s - 14.0)
+    let s = (size as f32 - 2.0 * pad) / FRAME.2;
+    ((px - pad) / s + FRAME.0, (py - pad) / s + FRAME.1)
 }
 
 fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
@@ -78,7 +81,7 @@ fn sample(c: TrayColour, ink: Ink, x: f32, y: f32) -> ([f32; 3], f32) {
     let lit = lamp(c);
     let d_dot = ((x - 32.0).powi(2) + (y - 15.0).powi(2)).sqrt();
     if let Some([base, ..]) = lit {
-        let t = d_dot / 30.0;
+        let t = d_dot / HALO_R;
         let a = if t < 0.5 { HALO_CENTRE + (HALO_HALF - HALO_CENTRE) * (t / 0.5) } else if t < 1.0 { HALO_HALF * (1.0 - t) / 0.5 } else { 0.0 };
         px = over(px, base, a.max(0.0));
     }
@@ -173,7 +176,7 @@ mod tests {
         let red = i_rgba(TrayColour::Red, Ink::White, S, 0.0);
         let dot = at(&red, S, 0.0, 32.0, 15.0);
         assert!(dot[0] > 200 && dot[1] < 120 && dot[3] == 255, "red dot: {dot:?}");
-        let halo = at(&red, S, 0.0, 32.0 - 14.0, 15.0);
+        let halo = at(&red, S, 0.0, 32.0 - 10.5, 15.0);
         assert!(halo[3] > 15 && halo[3] < 200 && halo[0] > halo[1], "soft red halo beside the dot: {halo:?}");
         let green = at(&i_rgba(TrayColour::Green, Ink::White, S, 0.0), S, 0.0, 32.0, 15.0);
         assert!(green[1] > 180 && green[0] < 120, "green dot: {green:?}");
@@ -194,6 +197,14 @@ mod tests {
         assert!(low[0] < 60 && low[1] < 60, "dark stem at the bottom: {low:?}");
         let top = at(&light_bar, S, 0.0, 32.0, 31.0);
         assert!(top[0] as i32 - top[1] as i32 > 40, "red near the lamp: {top:?}");
+    }
+
+    #[test]
+    fn the_i_fills_most_of_the_icon_height() {
+        let px = i_rgba(TrayColour::Grey, Ink::White, S, 0.0);
+        let rows: Vec<u32> = (0..S).filter(|y| (0..S).any(|x| px[((y * S + x) * 4 + 3) as usize] > 128)).collect();
+        let tall = rows.last().unwrap() - rows.first().unwrap() + 1;
+        assert!(tall as f32 >= 0.85 * S as f32, "the i is {tall} of {S} px tall");
     }
 
     #[test]
