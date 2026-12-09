@@ -78,4 +78,4 @@ Short name `aitl` and bundle id `io.github.brunogfranca.aitl`. They appear in ho
 
 ## Sounds
 
-The alert sounds (Pulse, Knock, Bell, Chime, Ping) are synthesised by `scripts/make-sounds.py` into `app/src-tauri/sounds/*.wav` and bundled with `include_bytes!`. Change a recipe there and re-run it. `cargo run -p aitl-app --example sound_check` plays them all through the default device. Settings live under `sound` (per alert: sound, volume, muted) and default to `None`.
+The alert sounds live in `app/src-tauri/sounds/` and are bundled with `include_bytes!` (`sound::bytes`, `sound::ALL`). Pulse, Knock, Bell, Chime and Ping are synthesised WAVs from `scripts/make-sounds.py` (change a recipe and re-run it). Blocked, Ding and Soft chime are the owner's MP3s, bundled as-is. Every sound must be under 2 s (`every_sound_name_has_audio`), so the stall check (`LONGEST_SOUND`, 2.5 s) never cuts one off. `cargo run -p aitl-app --example sound_check` plays them all through the default device. Settings live under `sound` (per alert: sound, volume, muted) and default to `None`.

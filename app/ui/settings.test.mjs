@@ -147,6 +147,13 @@ const tests = {
     const blocked = html.slice(html.indexOf('data-field="sound.blocked.sound"'), html.indexOf('data-field="light.done"'));
     assert.ok(!blocked.includes(" disabled"), "a chosen sound leaves its row enabled");
   },
+  sound_menu_lists_every_sound() {
+    const html = renderLight(base(), "Connected", lightPreview(null));
+    const menu = html.slice(html.indexOf('data-field="sound.blocked.sound"'), html.indexOf("</select>"));
+    const values = [...menu.matchAll(/<option value="(\w+)"[^>]*>([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`);
+    assert.deepEqual(values, ["None:None", "Pulse:Pulse", "Knock:Knock", "Bell:Bell", "Chime:Chime", "Ping:Ping",
+      "Blocked:Blocked", "Ding:Ding", "SoftChime:Soft chime"]);
+  },
   sound_controls_have_names() {
     const html = renderLight(base(), "Connected", lightPreview(null));
     assert.match(html, /<select data-field="sound\.blocked\.sound" aria-label="Needs you sound">/);

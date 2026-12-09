@@ -15,7 +15,25 @@ pub enum SoundName {
     Bell,
     Chime,
     Ping,
+    // The owner's own recordings (MP3, bundled as-is).
+    Blocked,
+    Ding,
+    SoftChime,
 }
+
+/// Every sound that has audio, in menu order (after None). Used by the tests and
+/// `examples/sound_check.rs`; the menu itself is in `settings-view.js`.
+#[allow(dead_code)]
+pub const ALL: [SoundName; 8] = [
+    SoundName::Pulse,
+    SoundName::Knock,
+    SoundName::Bell,
+    SoundName::Chime,
+    SoundName::Ping,
+    SoundName::Blocked,
+    SoundName::Ding,
+    SoundName::SoftChime,
+];
 
 /// Reads a sound name; one this version doesn't know (from a newer version) reads as
 /// `None`, so it can't make the whole settings file unreadable.
@@ -66,6 +84,9 @@ pub fn bytes(name: SoundName) -> Option<&'static [u8]> {
         SoundName::Bell => Some(include_bytes!("../sounds/bell.wav")),
         SoundName::Chime => Some(include_bytes!("../sounds/chime.wav")),
         SoundName::Ping => Some(include_bytes!("../sounds/ping.wav")),
+        SoundName::Blocked => Some(include_bytes!("../sounds/blocked.mp3")),
+        SoundName::Ding => Some(include_bytes!("../sounds/ding.mp3")),
+        SoundName::SoftChime => Some(include_bytes!("../sounds/soft-chime.mp3")),
     }
 }
 
@@ -89,9 +110,9 @@ pub trait Output {
 /// Close the audio device after this much quiet: an open output stream can keep a
 /// laptop from sleeping and drains battery.
 pub const IDLE_CLOSE: Duration = Duration::from_secs(4);
-/// Longer than any bundled sound: a device still "busy" after this has stalled
+/// Longer than any bundled sound (all under 2 s; a test checks): a device still "busy" after this has stalled
 /// (unplugged mid-sound), so it's reopened instead of dropping every later alert.
-pub const LONGEST_SOUND: Duration = Duration::from_millis(1500);
+pub const LONGEST_SOUND: Duration = Duration::from_millis(2500);
 
 /// The player loop: one sound at a time. Returns how many requests it dropped.
 pub fn run(rx: Receiver<Request>, open: impl Fn() -> Result<Box<dyn Output>, String>) -> usize {
@@ -212,12 +233,14 @@ mod tests {
     #[test]
     fn every_sound_name_has_audio() {
         assert_eq!(bytes(SoundName::None), None);
-        for name in [SoundName::Pulse, SoundName::Knock, SoundName::Bell, SoundName::Chime, SoundName::Ping] {
+        for name in ALL {
             let b = bytes(name).unwrap_or_else(|| panic!("{name:?} has no audio"));
             let d = rodio::Decoder::new(std::io::Cursor::new(b)).expect("decodes");
             let len = rodio::Source::total_duration(&d).expect("known length");
-            assert!(len > std::time::Duration::ZERO && len < std::time::Duration::from_secs(1), "{name:?}: {len:?}");
+            assert!(len > Duration::ZERO && len < Duration::from_secs(2), "{name:?}: {len:?}");
+            assert!(len < LONGEST_SOUND, "{name:?} must end before the stall check");
         }
+        assert_eq!(ALL.len(), 8, "the five synthesised sounds and the owner's three");
     }
 
     #[test]

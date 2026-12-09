@@ -131,7 +131,10 @@ export function lightPreview(payload) {
   return { colour: "grey", label: "All quiet" };
 }
 
-const SOUNDS = ["None", "Pulse", "Knock", "Bell", "Chime", "Ping"];
+// [value as the app stores it, name in the menu]; None first.
+const SOUNDS = [["None", "None"], ["Pulse", "Pulse"], ["Knock", "Knock"], ["Bell", "Bell"], ["Chime", "Chime"], ["Ping", "Ping"],
+  ["Blocked", "Blocked"], ["Ding", "Ding"], ["SoftChime", "Soft chime"]];
+const soundLabel = (v) => (SOUNDS.find(([x]) => x === v) ?? [v, v])[1];
 const PLAY = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"></path></svg>';
 const SPEAKER = (muted) => '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"></path>' +
   (muted ? '<path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>'
@@ -143,8 +146,8 @@ function soundRows(key, label, snd) {
   const none = snd.sound === "None";
   const dis = none ? " disabled" : "";
   return `<div class="snd"><div class="sndrow"><span>Sound</span>` +
-    `<select data-field="sound.${key}.sound" aria-label="${label} sound">${SOUNDS.map((x) => `<option value="${x}"${x === snd.sound ? " selected" : ""}>${x}</option>`).join("")}</select>` +
-    `<button type="button" class="btn icon play" data-play="${key}" aria-label="Play ${esc(snd.sound)}"${dis}>${PLAY}</button></div>` +
+    `<select data-field="sound.${key}.sound" aria-label="${label} sound">${SOUNDS.map(([v, l]) => `<option value="${v}"${v === snd.sound ? " selected" : ""}>${l}</option>`).join("")}</select>` +
+    `<button type="button" class="btn icon play" data-play="${key}" aria-label="Play ${esc(soundLabel(snd.sound))}"${dis}>${PLAY}</button></div>` +
     `<div class="sndrow${none || snd.muted ? " off" : ""}">` +
     `<button type="button" class="btn icon mute" data-field="sound.${key}.muted" aria-pressed="${snd.muted ? "true" : "false"}" aria-label="${snd.muted ? "Unmute" : "Mute"}"${dis}>${SPEAKER(snd.muted)}</button>` +
     `<input data-field="sound.${key}.volume" type="range" min="0" max="100" value="${snd.volume}" style="--p:${snd.volume}%" aria-label="${label} volume"${dis}><b>${snd.volume}%</b></div></div>`;
