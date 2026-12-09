@@ -1,0 +1,12 @@
+{
+  "name": "tally-light-release",
+  "private": true,
+  "type": "module",
+  "description": "Stage and publish app releases to Vercel Blob (see docs/RELEASING.md).",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2"
+  }
+}
