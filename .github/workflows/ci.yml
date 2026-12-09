@@ -26,6 +26,9 @@ jobs:
         run: for t in app/ui/*.test.mjs; do node "$t"; done
       - name: Release script tests
         run: python3 -m unittest scripts/test_release.py
+      - name: Release script tests
+        working-directory: scripts/release
+        run: npm ci && npm test
 
   app:
     strategy:
