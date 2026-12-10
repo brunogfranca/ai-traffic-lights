@@ -14,7 +14,11 @@ pub const MAX_LINE: usize = 64 * 1024;
 pub enum HookState {
     Working,
     Blocked,
+    /// A permission question (the `PermissionRequest` hook): Blocked unless answered at once.
+    Ask,
     Done,
+    /// `Done` with background tasks still running: Claude picks up again by itself.
+    Background,
     End,
 }
 
@@ -24,7 +28,9 @@ impl FromStr for HookState {
         match s {
             "working" => Ok(HookState::Working),
             "blocked" => Ok(HookState::Blocked),
+            "ask" => Ok(HookState::Ask),
             "done" => Ok(HookState::Done),
+            "background" => Ok(HookState::Background),
             "end" => Ok(HookState::End),
             other => Err(format!("unknown hook state: {other}")),
         }
@@ -42,6 +48,9 @@ pub struct HookLine {
     /// `HC_TERMINAL_ID`: the Herdr app terminal this hook ran in (local to its machine's core).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hc_terminal: Option<String>,
+    /// Claude's `tool_name`, for hooks about a tool (a question, a finished tool).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
 }
 
 /// One line of JSON, no trailing newline.
@@ -80,6 +89,8 @@ impl From<HookLine> for Message {
         let kind = match l.state {
             HookState::Working => HookKind::Status(Status::Working),
             HookState::Blocked => HookKind::Status(Status::Blocked),
+            HookState::Ask => HookKind::Ask,
+            HookState::Background => HookKind::Background,
             HookState::Done => HookKind::Status(Status::Done),
             HookState::End => HookKind::End,
         };
@@ -88,6 +99,7 @@ impl From<HookLine> for Message {
             project: basename(&l.cwd).to_string(),
             kind,
             workspaces: l.herdr_pane.map(|p| vec![(Workspace::Herdr, p)]).unwrap_or_default(),
+            tool: l.tool,
         })
     }
 }
@@ -97,7 +109,7 @@ mod tests {
     use super::*;
 
     fn line(state: HookState, cwd: &str) -> HookLine {
-        HookLine { v: 1, state, session_id: "s1".into(), cwd: cwd.into(), herdr_pane: Some("w5:p1".into()), hc_terminal: None }
+        HookLine { v: 1, state, session_id: "s1".into(), cwd: cwd.into(), herdr_pane: Some("w5:p1".into()), hc_terminal: None, tool: None }
     }
 
     #[test]
@@ -151,6 +163,16 @@ mod tests {
         l.hc_terminal = Some("t5".into());
         let Message::Hook(ev) = to_message(l, |_| None) else { panic!() };
         assert_eq!(ev.workspaces, vec![(Workspace::Herdr, "w5:p1".to_string())]);
+    }
+
+    #[test]
+    fn ask_state_maps_to_hook_ask() {
+        assert_eq!("ask".parse::<HookState>(), Ok(HookState::Ask));
+        let Message::Hook(ev) = line(HookState::Ask, "/x").into() else { panic!() };
+        assert_eq!(ev.kind, HookKind::Ask);
+        assert_eq!("background".parse::<HookState>(), Ok(HookState::Background));
+        let Message::Hook(ev) = line(HookState::Background, "/x").into() else { panic!() };
+        assert_eq!(ev.kind, HookKind::Background);
     }
 
     #[test]

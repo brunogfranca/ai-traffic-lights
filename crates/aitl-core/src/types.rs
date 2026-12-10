@@ -70,8 +70,22 @@ pub struct SessionKey {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HookKind {
     Status(Status),
+    /// A permission question: `Blocked`, but only if it's still open after
+    /// `ASK_GRACE_MS`. The Claude app answers some by itself at once (permissions
+    /// already granted), and those shouldn't blink or sound.
+    Ask,
+    /// Claude ended its reply with a background task still running: it picks up
+    /// again by itself when the task finishes. `Working`, then `Done` only if it
+    /// hasn't picked up after `BACKGROUND_GRACE_MS` (a dev server never finishes).
+    Background,
     End,
 }
+
+/// How long a permission question must stay open before it means "Needs you".
+pub const ASK_GRACE_MS: u64 = 1500;
+
+/// How long Claude may wait on its background tasks before it counts as Done.
+pub const BACKGROUND_GRACE_MS: u64 = 60_000;
 
 /// One Claude Code hook call, as forwarded by the hook helper.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +96,10 @@ pub struct HookEvent {
     /// Workspace terminals this hook ran inside (from `HERDR_PANE_ID` and/or
     /// `HC_TERMINAL_ID`, already qualified for the app's Herdr core).
     pub workspaces: Vec<(Workspace, String)>,
+    /// The tool a question or a tool hook is about (`tool_name`), if any: a
+    /// question is settled only by its own tool finishing, not a sibling's.
+    #[serde(default)]
+    pub tool: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -16,7 +16,7 @@ fn sock(name: &str) -> PathBuf {
 }
 
 fn line(id: &str) -> String {
-    encode(&HookLine { v: 1, state: HookState::Working, session_id: id.into(), cwd: "/x/p".into(), herdr_pane: None, hc_terminal: None })
+    encode(&HookLine { v: 1, state: HookState::Working, session_id: id.into(), cwd: "/x/p".into(), herdr_pane: None, hc_terminal: None, tool: None })
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn listener_applies_the_hook_converter() {
     let (tx, rx) = mpsc::channel();
     let convert = std::sync::Arc::new(|l: HookLine| aitl_sources::wire::to_message(l, |t| Some(format!("wsl-ubuntu/{t}"))));
     let _h = spawn_listener_with(Endpoint::UnixPath(path.clone()), tx, convert).unwrap();
-    let line = encode(&HookLine { v: 1, state: HookState::Working, session_id: "c1".into(), cwd: "/x".into(), herdr_pane: None, hc_terminal: Some("t5".into()) });
+    let line = encode(&HookLine { v: 1, state: HookState::Working, session_id: "c1".into(), cwd: "/x".into(), herdr_pane: None, hc_terminal: Some("t5".into()), tool: None });
     assert!(send(&Endpoint::UnixPath(path), &line, Duration::from_millis(300)));
     let Message::Hook(ev) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else { panic!() };
     assert_eq!(ev.workspaces, vec![(aitl_core::Workspace::HerdrApp, "wsl-ubuntu/t5".to_string())]);

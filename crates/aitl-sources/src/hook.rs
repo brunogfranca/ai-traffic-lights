@@ -29,11 +29,18 @@ pub fn default_endpoint() -> Endpoint {
     }
 }
 
-/// Builds the line from Claude's hook stdin JSON (`session_id`, `cwd`); garbage gives empty fields.
+/// Builds the line from Claude's hook stdin JSON (`session_id`, `cwd`, `tool_name`); garbage gives empty fields.
 pub fn build_line(state: HookState, stdin_json: &str, herdr_pane: Option<String>, hc_terminal: Option<String>) -> HookLine {
     let v: serde_json::Value = serde_json::from_str(stdin_json).unwrap_or_default();
     let field = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    HookLine { v: VERSION, state, session_id: field("session_id"), cwd: field("cwd"), herdr_pane, hc_terminal }
+    let tool = Some(field("tool_name")).filter(|t| !t.is_empty());
+    // Claude ended its reply but a background task it started is still running:
+    // it may pick up again by itself when the task finishes (the core decides).
+    let running = v.get("background_tasks").and_then(|t| t.as_array()).is_some_and(|tasks| {
+        tasks.iter().any(|t| t.get("status").and_then(|s| s.as_str()) == Some("running"))
+    });
+    let state = if state == HookState::Done && running { HookState::Background } else { state };
+    HookLine { v: VERSION, state, session_id: field("session_id"), cwd: field("cwd"), herdr_pane, hc_terminal, tool }
 }
 
 /// Sends `line` plus a newline. Gives up after `timeout`; false on any failure.
@@ -70,6 +77,24 @@ mod tests {
         let l = build_line(HookState::Done, r#"{"session_id":"s1","cwd":"/x/proj","hook_event_name":"Stop"}"#, Some("w5:p1".into()), None);
         assert_eq!((l.session_id.as_str(), l.cwd.as_str(), l.herdr_pane.as_deref()), ("s1", "/x/proj", Some("w5:p1")));
         assert_eq!(l.state, HookState::Done);
+        assert_eq!(l.tool, None);
+        let l = build_line(HookState::Ask, r#"{"session_id":"s1","cwd":"/x","tool_name":"Bash"}"#, None, None);
+        assert_eq!(l.tool.as_deref(), Some("Bash"));
+    }
+
+    #[test]
+    fn stopping_with_background_tasks_running_is_background() {
+        // Claude ends its reply but picks up again by itself when the task finishes.
+        let running = r#"{"session_id":"s1","hook_event_name":"Stop","background_tasks":[{"id":"b1","type":"shell","status":"running","command":"sleep 10"}]}"#;
+        assert_eq!(build_line(HookState::Done, running, None, None).state, HookState::Background);
+        let finished = r#"{"session_id":"s1","background_tasks":[{"id":"b1","type":"shell","status":"completed"}]}"#;
+        assert_eq!(build_line(HookState::Done, finished, None, None).state, HookState::Done);
+        let none = r#"{"session_id":"s1","background_tasks":[]}"#;
+        assert_eq!(build_line(HookState::Done, none, None, None).state, HookState::Done);
+        assert_eq!(build_line(HookState::Done, r#"{"session_id":"s1"}"#, None, None).state, HookState::Done);
+        // Only Done changes: a question or an end is still that.
+        assert_eq!(build_line(HookState::Ask, running, None, None).state, HookState::Ask);
+        assert_eq!(build_line(HookState::End, running, None, None).state, HookState::End);
     }
 
     #[test]

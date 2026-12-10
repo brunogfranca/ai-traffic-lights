@@ -13,7 +13,7 @@ fn hub_forwards_listener_messages_to_core_channel() {
     let ep = Endpoint::UnixPath(dir.join("hook.sock"));
     let (tx, rx) = mpsc::channel();
     let hub = start(SourcesConfig { herdr_enabled: false, herdr_app_enabled: false, herdr_app_machines: Machines::All, wsl_distros: vec![], endpoint: Some(ep.clone()) }, tx).unwrap();
-    let line = encode(&HookLine { v: 1, state: HookState::Done, session_id: "h1".into(), cwd: "/x/proj".into(), herdr_pane: None, hc_terminal: None });
+    let line = encode(&HookLine { v: 1, state: HookState::Done, session_id: "h1".into(), cwd: "/x/proj".into(), herdr_pane: None, hc_terminal: None, tool: None });
     assert!(send(&ep, &line, Duration::from_millis(500)));
     let Message::Hook(ev) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else { panic!() };
     assert_eq!((ev.session_id.as_str(), ev.project.as_str()), ("h1", "proj"));
@@ -39,7 +39,7 @@ fn hub_starts_herdr_app_source_and_forwards_snapshot() {
     };
     assert_eq!(got[0].pane_id, "t5");
     // A native hook from Herdr app terminal t5 is matched to that terminal.
-    let line = encode(&HookLine { v: 1, state: HookState::Working, session_id: "n1".into(), cwd: "/x".into(), herdr_pane: None, hc_terminal: Some("t5".into()) });
+    let line = encode(&HookLine { v: 1, state: HookState::Working, session_id: "n1".into(), cwd: "/x".into(), herdr_pane: None, hc_terminal: Some("t5".into()), tool: None });
     assert!(send(&ep, &line, Duration::from_millis(500)));
     let ev = loop {
         if let Message::Hook(ev) = rx.recv_timeout(Duration::from_secs(2)).expect("hook") { break ev; }

@@ -139,7 +139,7 @@ mod tests {
     }
 
     fn hook(id: &str, st: Status) -> Message {
-        Message::Hook(HookEvent { session_id: id.into(), project: "proj".into(), kind: HookKind::Status(st), workspaces: vec![] })
+        Message::Hook(HookEvent { session_id: id.into(), project: "proj".into(), kind: HookKind::Status(st), workspaces: vec![], tool: None })
     }
 
     #[test]

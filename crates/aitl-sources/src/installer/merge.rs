@@ -31,6 +31,10 @@ pub fn desired_hooks(command_for: impl Fn(HookState) -> String) -> Value {
         "UserPromptSubmit": entry(None, HookState::Working),
         "PostToolUse": entry(Some("*"), HookState::Working),
         "Notification": entry(Some("permission_prompt"), HookState::Blocked),
+        // The Claude app's Code tab asks for permission in its own window, so the
+        // Notification above never fires there; this one does, as the question opens
+        // ("ask": the app waits a moment, as the Claude app answers some at once).
+        "PermissionRequest": entry(Some("*"), HookState::Ask),
         "Stop": entry(None, HookState::Done),
         "StopFailure": entry(None, HookState::Done),
         "SessionEnd": entry(None, HookState::End),
@@ -66,6 +70,23 @@ pub fn status(settings: &Value, desired: &Value) -> HookStatus {
     } else {
         HookStatus::NeedsRepair
     }
+}
+
+/// Events added after the first release, newest last. An install holding exactly
+/// today's set minus the events added since its version is an older install.
+const ADDED_LATER: &[&str] = &["PermissionRequest"];
+
+/// True when our hooks are exactly what an older version installed (today's set
+/// without the events added since). Safe to bring up to date without asking. A
+/// hook that points elsewhere (a moved app) or one the person deleted isn't: those
+/// need the person.
+pub fn is_outdated(settings: &Value, desired: &Value) -> bool {
+    let ours = marked(settings.get("hooks").unwrap_or(&Value::Null));
+    let want = marked(desired);
+    (0..ADDED_LATER.len()).any(|since| {
+        let older: BTreeSet<_> = want.iter().filter(|(event, _, _)| !ADDED_LATER[since..].contains(&event.as_str())).cloned().collect();
+        !older.is_empty() && ours == older
+    })
 }
 
 /// Replaces our hooks with `desired`, leaving every other key and hook as it was.

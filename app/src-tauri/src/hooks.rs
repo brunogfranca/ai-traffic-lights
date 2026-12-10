@@ -94,7 +94,7 @@ pub fn install_blocker(exe: &Path) -> Option<&'static str> {
 /// Runs `action` at one location (`Check` only reads).
 pub fn act(env: &HookEnv, id: &str, action: Action, running: &[String]) -> HookRow {
     if id == "native" {
-        if matches!(action, Action::Install) {
+        if matches!(action, Action::Install | Action::Upgrade) {
             if let Some(why) = install_blocker(&env.exe) {
                 return HookRow { id: id.into(), label: native_label().into(), status: RowStatus::Error(why.into()) };
             }
@@ -197,6 +197,22 @@ pub fn seed_wanted(wanted: &[String], rows: &[HookRow]) -> Vec<String> {
     out
 }
 
+/// At start: brings an older set of our hooks up to date (an update added a hook)
+/// where the person wants hooks, without asking. Any other repair is left for them,
+/// and so is one this can't do (e.g. an app not yet in Applications): the row keeps
+/// its NeedsRepair, so the repair prompt still opens.
+pub fn upgrade_outdated(env: &HookEnv, rows: Vec<HookRow>, wanted: &[String], running: &[String]) -> Vec<HookRow> {
+    rows.into_iter()
+        .map(|r| {
+            if r.status != RowStatus::NeedsRepair || !wanted.contains(&r.id) {
+                return r;
+            }
+            let up = act(env, &r.id, Action::Upgrade, running);
+            if matches!(up.status, RowStatus::Error(_)) { r } else { up }
+        })
+        .collect()
+}
+
 /// One row per location: this computer, then each selected WSL distro.
 pub fn rows(env: &HookEnv, selected_wsl: &[String], running: &[String]) -> Vec<HookRow> {
     let mut out = vec![act(env, "native", Action::Check, running)];
@@ -225,6 +241,46 @@ mod tests {
                 None
             }),
         }
+    }
+
+    /// Writes our hooks for `events` only (an older version's set) at `e`'s native location.
+    fn install_older(e: &HookEnv, exe: &Path) {
+        let mut old = desired_hooks(|s| native_command(exe, s));
+        old.as_object_mut().unwrap().shift_remove("PermissionRequest");
+        aitl_sources::installer::apply(&e.native, Action::Install, &old).unwrap();
+    }
+
+    #[test]
+    fn outdated_hooks_are_upgraded_only_where_wanted() {
+        let e = env("upgrade", Arc::default());
+        install_older(&e, &e.exe);
+        let r = rows(&e, &[], &[]);
+        assert_eq!(r[0].status, RowStatus::NeedsRepair);
+        let untouched = upgrade_outdated(&e, r.clone(), &[], &[]);
+        assert_eq!(untouched[0].status, RowStatus::NeedsRepair, "not wanted: left for the person");
+        let up = upgrade_outdated(&e, r, &["native".into()], &[]);
+        assert_eq!(up[0].status, RowStatus::Installed);
+        assert!(!needs_attention(&up, &["native".into()]));
+    }
+
+    #[test]
+    fn an_upgrade_that_cant_run_keeps_the_repair_prompt() {
+        let mut e = env("upgrade-translocated", Arc::default());
+        install_older(&e, &e.exe.clone());
+        e.exe = PathBuf::from("/private/var/folders/x/AppTranslocation/y/d/Tally Light.app/Contents/MacOS/aitl");
+        let rows = vec![HookRow { id: "native".into(), label: "macOS".into(), status: RowStatus::NeedsRepair }];
+        let up = upgrade_outdated(&e, rows, &["native".into()], &[]);
+        assert_eq!(up[0].status, RowStatus::NeedsRepair);
+        assert!(needs_attention(&up, &["native".into()]));
+    }
+
+    #[test]
+    fn hooks_for_a_moved_app_still_need_the_person() {
+        let e = env("upgrade-moved", Arc::default());
+        install_older(&e, Path::new("/old/place/aitl"));
+        let up = upgrade_outdated(&e, rows(&e, &[], &[]), &["native".into()], &[]);
+        assert_eq!(up[0].status, RowStatus::NeedsRepair);
+        assert!(needs_attention(&up, &["native".into()]));
     }
 
     #[test]

@@ -69,5 +69,5 @@ Tested with vibesignal 0.1.2, busylight-core 2.4.0 and Python 3.13. vibesignal i
 
 ## Limitations
 
-- Claude Code only. The Claude desktop app (Chat, Cowork) has no hooks, so it can't drive the light.
+- Claude Code only, in a terminal or the Claude app's Code tab. Claude app chats (including Cowork) run on Anthropic's servers, so they can't drive the light.
 - "Done" expires after 90 s, "working" after 10 min of silence, "blocked" after 8 h.

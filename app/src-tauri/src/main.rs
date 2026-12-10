@@ -15,6 +15,7 @@ mod hooks;
 mod light;
 mod popover;
 mod settings;
+mod settings_fit;
 mod sound;
 mod tray;
 mod tray_art;
@@ -142,11 +143,58 @@ fn show_settings(app: &AppHandle) {
 /// Opens Settings, optionally on a given pane ("general", "light", "sources").
 fn show_settings_on(app: &AppHandle, pane: Option<&str>) {
     if let Some(w) = app.get_webview_window("settings") {
+        // Opened again (not just brought forward): default width, and the page fits the height.
+        if !w.is_visible().unwrap_or(true) {
+            if let (Ok(size), Ok(scale)) = (w.inner_size(), w.scale_factor()) {
+                let size = size.to_logical::<f64>(scale);
+                if let Some(state) = app.try_state::<settings_fit::FitState>() {
+                    if let Ok(mut fit) = state.0.lock() {
+                        fit.reopen(settings_fit::WIDTH, size.height);
+                    }
+                }
+                let _ = w.set_size(tauri::LogicalSize::new(settings_fit::WIDTH, size.height));
+            }
+        }
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
         let _ = tauri::Emitter::emit_to(app, "settings", "settings-opened", serde_json::json!({ "pane": pane }));
     }
+}
+
+/// The Settings page asks for the height its pane needs; the window follows
+/// until the person resizes it (`settings_fit`).
+#[tauri::command]
+fn fit_settings(window: tauri::WebviewWindow, state: tauri::State<'_, settings_fit::FitState>, height: f64) {
+    let (Ok(scale), Ok(pos), Ok(inner), Ok(outer)) =
+        (window.scale_factor(), window.outer_position(), window.inner_size(), window.outer_size())
+    else {
+        return;
+    };
+    let inner = inner.to_logical::<f64>(scale);
+    let frame = outer.to_logical::<f64>(scale).height - inner.height; // title bar on Windows
+    let top = pos.to_logical::<f64>(scale).y;
+    // Room from the window's top to the bottom of its screen's usable area.
+    let room = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map(|m| {
+            let area = m.work_area();
+            (area.position.y as f64 + area.size.height as f64) / m.scale_factor() - top - frame - 16.0
+        })
+        .unwrap_or(f64::MAX);
+    let Ok(mut fit) = state.0.lock() else { return };
+    let Some(h) = fit.height_for(height, room) else { return };
+    if (h - inner.height).abs() < 1.0 {
+        return;
+    }
+    fit.expect(inner.width, h);
+    drop(fit);
+    let _ = window.set_size(tauri::LogicalSize::new(inner.width, h));
+    // macOS keeps a window's bottom edge when resizing: keep the top (and the tabs) still.
+    #[cfg(target_os = "macos")]
+    let _ = window.set_position(pos);
 }
 
 /// Spec §5.4: re-check hooks after start; if some need repair, offer it (open Sources).
@@ -158,9 +206,12 @@ fn offer_hook_repair(app: AppHandle) {
             .lock()
             .map(|c| (c.current().sources.wsl_distros.clone(), c.current().hooks_wanted.clone()))
             .unwrap_or_default();
-        let rows = hooks::rows(&hooks::real_env(), &selected, &hooks::running_distros());
+        let (env, running) = (hooks::real_env(), hooks::running_distros());
+        let rows = hooks::rows(&env, &selected, &running);
         // Hooks installed before this was tracked count as wanted.
         let seeded = hooks::seed_wanted(&wanted, &rows);
+        // An update that adds a hook upgrades the older set quietly, where hooks are wanted.
+        let rows = hooks::upgrade_outdated(&env, rows, &seeded, &running);
         if seeded != wanted {
             if let Ok(mut c) = app.state::<AppController>().lock() {
                 let mut s = c.current().clone();
@@ -311,7 +362,8 @@ fn main() {
             updates::check_updates,
             updates::install_update,
             updates::open_release_notes,
-            preview_sound
+            preview_sound,
+            fit_settings
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -386,14 +438,25 @@ fn main() {
             // Closing Settings hides it, so it can be opened again.
             if let Some(w) = app.get_webview_window("settings") {
                 let w2 = w.clone();
-                w.on_window_event(move |e| {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                w.on_window_event(move |e| match e {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
                         let _ = w2.hide();
                     }
+                    // A size the app didn't ask for: the person resized it, so stop fitting.
+                    tauri::WindowEvent::Resized(size) if w2.is_visible().unwrap_or(false) => {
+                        let size = size.to_logical::<f64>(w2.scale_factor().unwrap_or(1.0));
+                        if let Some(state) = w2.try_state::<settings_fit::FitState>() {
+                            if let Ok(mut fit) = state.0.lock() {
+                                fit.resized(size.width, size.height);
+                            }
+                        }
+                    }
+                    _ => {}
                 });
             }
             app.manage(updates::Updates::new(current.auto_update));
+            app.manage(settings_fit::FitState::default());
             // Sound alerts: the player thread, seeded with the saved settings.
             app.manage(SoundState { tx: Mutex::new(sound::spawn_player()), settings: Arc::new(Mutex::new(current.sound)) });
             let mut ctl = controller::Controller::new(current, AppTargets { tx: tx.clone(), app: handle.clone(), left }, path);

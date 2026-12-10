@@ -23,7 +23,7 @@ async function draw() {
   if (!settings) return;
   const seq = ++drawSeq;
   const focus = focusKey(document.activeElement); // keyboard users keep their place
-  const show = (h) => { pane.innerHTML = h; if (focus) pane.querySelector(focus)?.focus(); };
+  const show = (h) => { pane.innerHTML = h; if (focus) pane.querySelector(focus)?.focus(); fit(); };
   let html = "";
   if (current === "general") html = renderGeneral(settings, version, update);
   if (current === "sources") {
@@ -43,6 +43,15 @@ async function draw() {
   if (seq !== drawSeq) return; // a newer draw (another tab) wins
   show(html);
 }
+
+// The window takes the height this pane needs (the app stops once the person resizes it).
+function fit() {
+  const last = pane.lastElementChild;
+  if (!last) return;
+  const content = last.getBoundingClientRect().bottom - pane.getBoundingClientRect().top + pane.scrollTop;
+  invoke("fit_settings", { height: Math.ceil(innerHeight - pane.clientHeight + content) });
+}
+document.fonts.ready.then(fit); // re-measure once Space Grotesk is in
 
 async function save(field, value) {
   settings = applyChange(settings, field, value);

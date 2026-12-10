@@ -16,6 +16,8 @@ pub enum Action {
     Install,
     Remove,
     Check,
+    /// Install only if what's there is an older set of our hooks (`merge::is_outdated`); else just check.
+    Upgrade,
 }
 
 #[derive(Debug)]
@@ -50,6 +52,8 @@ pub fn apply(loc: &Location, action: Action, desired: &Value) -> Result<HookStat
     }
     let updated = match action {
         Action::Check => return Ok(merge::status(&current, desired)),
+        Action::Upgrade if !merge::is_outdated(&current, desired) => return Ok(merge::status(&current, desired)),
+        Action::Upgrade => merge::install(current.clone(), desired),
         Action::Install => merge::install(current.clone(), desired),
         Action::Remove => merge::remove(current.clone()),
     };
@@ -62,7 +66,7 @@ pub fn apply(loc: &Location, action: Action, desired: &Value) -> Result<HookStat
         }
         write_atomic(&path, &(serde_json::to_string_pretty(&updated).unwrap_or_default() + "\n"))?;
     }
-    if let (Location::Wsl { distro, home_unc }, Action::Install) = (loc, action) {
+    if let (Location::Wsl { distro, home_unc }, Action::Install | Action::Upgrade) = (loc, action) {
         install_wsl_script(distro, home_unc)?;
     }
     Ok(merge::status(&updated, desired))

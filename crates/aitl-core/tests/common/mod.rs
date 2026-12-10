@@ -9,6 +9,7 @@ pub fn hook(id: &str, project: &str, st: Status, pane: Option<&str>) -> Message 
         project: project.into(),
         kind: HookKind::Status(st),
         workspaces: pane.map(|p| vec![(Workspace::Herdr, p.to_string())]).unwrap_or_default(),
+        tool: None,
     })
 }
 
@@ -18,6 +19,7 @@ pub fn end(id: &str) -> Message {
         project: String::new(),
         kind: HookKind::End,
         workspaces: vec![],
+        tool: None,
     })
 }
 

@@ -59,7 +59,7 @@ SETTINGS = {"version": 1, "left_click": "ShowSessions", "start_at_login": True, 
 
 PAGES = {  # page -> (html file, viewport width, height)
     "popover": ("index.html", 600, 420),
-    "settings": ("settings.html", 860, 560),
+    "settings": ("settings.html", 860, 620),
     "wizard": ("wizard.html", 640, 480),
 }
 

@@ -44,6 +44,10 @@ pub struct Core {
     last_light: Option<Option<Rgb>>,
     /// Alerts announced since the last batch of effects.
     alerts: Vec<Status>,
+    /// Permission questions not yet shown: the hook, when it was asked, when it shows.
+    asks: HashMap<SessionKey, (HookEvent, u64, u64)>,
+    /// Replies ended while background tasks run: the hook, and when it counts as Done.
+    pending_done: HashMap<SessionKey, (HookEvent, u64)>,
 }
 
 impl Core {
@@ -61,6 +65,8 @@ impl Core {
             blink: None,
             last_light: None,
             alerts: Vec::new(),
+            asks: HashMap::new(),
+            pending_done: HashMap::new(),
         }
     }
 
@@ -79,6 +85,8 @@ impl Core {
                 self.blink = None;
             }
             Message::Tick => {
+                self.show_due_asks(now_ms);
+                self.show_due_done(now_ms);
                 self.expire(now_ms);
                 // The shell's one timer just fired (maybe early): always ask again.
                 self.last_wake = None;
@@ -158,8 +166,10 @@ impl Core {
             let step = now.saturating_sub(b.started_ms) / BLINK_STEP_MS;
             b.started_ms + BLINK_STEP_MS * (step + 1)
         });
+        let ask = self.asks.values().map(|(_, _, due)| *due).min();
+        let done = self.pending_done.values().map(|(_, due)| *due).min();
         // `flatten` drops the `None`s, then the earliest time wins.
-        [expiry, blink_step].into_iter().flatten().min()
+        [expiry, blink_step, ask, done].into_iter().flatten().min()
     }
 
     /// The running blink's frame, or else the settled light. Clears a finished blink.
@@ -244,17 +254,44 @@ impl Core {
             .retain(|k, s| !(expires(k, s) && now.saturating_sub(s.last_seen_ms) > WORKING_TTL_MS));
     }
 
-    fn on_hook(&mut self, ev: HookEvent, now: u64) {
+    fn on_hook(&mut self, mut ev: HookEvent, now: u64) {
         let key = SessionKey {
             source: Source::Claude,
-            id: ev.session_id,
+            id: ev.session_id.clone(),
         };
+        if ev.kind == HookKind::Ask {
+            let already = self.sessions.get(&key).is_some_and(|s| s.status == Status::Blocked);
+            if !already {
+                // Wait to see if it's answered at once; a repeat keeps the first deadline.
+                self.asks.entry(key).or_insert((ev, now, now + ASK_GRACE_MS));
+                return;
+            }
+            ev.kind = HookKind::Status(Status::Blocked);
+        }
+        // Any news from the session replaces a pending Done; another background
+        // stop starts a new wait.
+        self.pending_done.remove(&key);
+        if ev.kind == HookKind::Background {
+            self.pending_done.insert(key.clone(), (ev.clone(), now + BACKGROUND_GRACE_MS));
+            ev.kind = HookKind::Status(Status::Working);
+        }
+        // A question is settled by its own tool finishing, a new prompt, or the
+        // session moving to Blocked, Done or End. Another tool finishing (a parallel
+        // subagent's) doesn't answer it.
+        let settles = match (&ev.kind, self.asks.get(&key)) {
+            (HookKind::Status(Status::Working), Some((asked, _, _))) => ev.tool.is_none() || asked.tool.is_none() || ev.tool == asked.tool,
+            _ => true,
+        };
+        if settles {
+            self.asks.remove(&key);
+        }
         let status = match ev.kind {
             HookKind::End => {
                 self.sessions.remove(&key);
                 return;
             }
             HookKind::Status(s) => s,
+            HookKind::Ask | HookKind::Background => unreachable!("handled above"),
         };
         if self.owned_by_workspace(&ev.workspaces) {
             // A workspace manager reports this session; drop any row the hook made before it confirmed it.
@@ -268,6 +305,31 @@ impl Core {
             ev.project
         };
         self.upsert(key, name, "claude".to_string(), status, ev.workspaces, now);
+    }
+
+    /// Questions still open after the grace now need you, dated from when they were asked.
+    fn show_due_asks(&mut self, now: u64) {
+        let due: Vec<SessionKey> = self.asks.iter().filter(|(_, (_, _, d))| *d <= now).map(|(k, _)| k.clone()).collect();
+        for key in due {
+            let Some((mut ev, asked, _)) = self.asks.remove(&key) else { continue };
+            ev.kind = HookKind::Status(Status::Blocked);
+            self.on_hook(ev, now);
+            if let Some(s) = self.sessions.get_mut(&key) {
+                if s.status == Status::Blocked && s.since_ms == now {
+                    s.since_ms = asked;
+                }
+            }
+        }
+    }
+
+    /// Still waiting on background tasks after the grace: Claude is done for now.
+    fn show_due_done(&mut self, now: u64) {
+        let due: Vec<SessionKey> = self.pending_done.iter().filter(|(_, (_, d))| *d <= now).map(|(k, _)| k.clone()).collect();
+        for key in due {
+            let Some((mut ev, _)) = self.pending_done.remove(&key) else { continue };
+            ev.kind = HookKind::Status(Status::Done);
+            self.on_hook(ev, now);
+        }
     }
 
     /// The ownership rule: a workspace manager owns a Claude session running in

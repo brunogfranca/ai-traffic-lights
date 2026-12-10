@@ -10,6 +10,7 @@ fn hook(id: &str, st: Status, ws: Vec<(Workspace, &str)>) -> Message {
         project: "proj".into(),
         kind: HookKind::Status(st),
         workspaces: ws.into_iter().map(|(w, i)| (w, i.to_string())).collect(),
+        tool: None,
     })
 }
 

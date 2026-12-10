@@ -1,5 +1,5 @@
 use aitl_sources::installer::locations::{wsl, Location};
-use aitl_sources::installer::merge::{desired_hooks, install, remove, status, HookStatus};
+use aitl_sources::installer::merge::{desired_hooks, install, is_outdated, remove, status, HookStatus};
 use aitl_sources::installer::{apply, Action, InstallError};
 use aitl_sources::wire::HookState;
 use serde_json::{json, Value};
@@ -32,7 +32,7 @@ fn herdr_settings() -> Value {
 fn desired_hooks_cover_the_spec_table() {
     let d = desired();
     for (event, matcher, state) in [("UserPromptSubmit", None, "working"), ("PostToolUse", Some("*"), "working"),
-        ("Notification", Some("permission_prompt"), "blocked"), ("Stop", None, "done"), ("StopFailure", None, "done"), ("SessionEnd", None, "end")] {
+        ("Notification", Some("permission_prompt"), "blocked"), ("PermissionRequest", Some("*"), "ask"), ("Stop", None, "done"), ("StopFailure", None, "done"), ("SessionEnd", None, "end")] {
         let g = &d[event][0];
         assert_eq!(g.get("matcher").and_then(Value::as_str), matcher, "{event}");
         assert!(g["hooks"][0]["command"].as_str().unwrap().contains(&format!(" {state} --aitl-v1")), "{event}");
@@ -217,4 +217,51 @@ fn symlinked_settings_stay_a_symlink() {
 fn embedded_scripts_have_unix_line_endings() {
     assert!(!aitl_sources::installer::WSL_HOOK_SH.contains('\r'));
     assert!(!aitl_sources::wsl::mux::RELAY_PY.contains('\r'));
+}
+
+/// Hooks from an older version: only the events it installed, with today's commands.
+fn older_install() -> Value {
+    let mut old = desired();
+    old.as_object_mut().unwrap().shift_remove("PermissionRequest");
+    install(herdr_settings(), &old)
+}
+
+#[test]
+fn an_older_complete_set_is_outdated_and_upgrades() {
+    let s = older_install();
+    assert_eq!(status(&s, &desired()), HookStatus::NeedsRepair);
+    assert!(is_outdated(&s, &desired()));
+    let up = apply_upgrade(s);
+    assert_eq!(status(&up, &desired()), HookStatus::Installed);
+}
+
+fn apply_upgrade(s: Value) -> Value {
+    let p = dir("upgrade").join("settings.json");
+    std::fs::write(&p, serde_json::to_string(&s).unwrap()).unwrap();
+    assert_eq!(apply(&Location::Native(p.clone()), Action::Upgrade, &desired()).unwrap(), HookStatus::Installed);
+    serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap()
+}
+
+#[test]
+fn only_an_older_set_is_outdated() {
+    assert!(!is_outdated(&json!({}), &desired()), "nothing installed");
+    assert!(!is_outdated(&install(json!({}), &desired()), &desired()), "already current");
+    let moved = install(json!({}), &desired_hooks(|st| cmd(st).replace("/opt/aitl", "/old/aitl")));
+    assert!(!is_outdated(&moved, &desired()), "a hook pointing elsewhere needs the person, not a quiet fix");
+    let mut trimmed = older_install();
+    trimmed["hooks"].as_object_mut().unwrap().shift_remove("PostToolUse");
+    assert!(!is_outdated(&trimmed, &desired()), "a hook the person deleted isn't put back quietly");
+}
+
+#[test]
+fn upgrade_leaves_anything_but_an_older_set_alone() {
+    let p = dir("upgrade-none").join("settings.json");
+    let moved = install(herdr_settings(), &desired_hooks(|st| cmd(st).replace("/opt/aitl", "/old/aitl")));
+    std::fs::write(&p, serde_json::to_string(&moved).unwrap()).unwrap();
+    assert_eq!(apply(&Location::Native(p.clone()), Action::Upgrade, &desired()).unwrap(), HookStatus::NeedsRepair);
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+    assert_eq!(after, moved);
+    let q = dir("upgrade-missing").join("settings.json");
+    assert_eq!(apply(&Location::Native(q.clone()), Action::Upgrade, &desired()).unwrap(), HookStatus::NotInstalled);
+    assert!(!q.exists(), "upgrade never creates a settings file");
 }
